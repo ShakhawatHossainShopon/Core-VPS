@@ -27,7 +27,7 @@ class Settings:
     DB_PATH: Path = DATA_DIR / "core_vps.db"
     VERSION: str = _read_version()
 
-    HOST: str = os.getenv("CORE_HOST", "127.0.0.1").strip() or "127.0.0.1"
+    HOST: str = os.getenv("CORE_HOST", "0.0.0.0").strip() or "0.0.0.0"
     PORT: int = int(os.getenv("CORE_PORT", "5050"))
     WIFI_SSID: str = os.getenv("WIFI_SSID", "").strip()
     MT5_PATH: str = (

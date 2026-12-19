@@ -1,3 +1,4 @@
+import socket
 from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 from core.config import settings
@@ -8,12 +9,30 @@ from services.power_service import power_service
 from services.supervisor_service import supervisor_service
 
 
+def _get_lan_ip() -> str:
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.settimeout(0.5)
+        s.connect(("8.8.8.8", 80))
+        ip = s.getsockname()[0]
+        s.close()
+        if ip and not ip.startswith("127."):
+            return ip
+    except Exception:
+        pass
+    try:
+        return socket.gethostbyname(socket.gethostname())
+    except Exception:
+        return "127.0.0.1"
+
+
 def get_health() -> Dict[str, Any]:
     return {
         "success": True,
         "data": {
             "service": "core-vps",
             "version": settings.VERSION,
+            "lan_ip": _get_lan_ip(),
             "status": "OK",
             "timestamp": datetime.now(timezone.utc).isoformat(),
         },
@@ -34,6 +53,7 @@ def get_snapshot() -> Dict[str, Any]:
         "success": True,
         "data": {
             "version": settings.VERSION,
+            "lan_ip": _get_lan_ip(),
             "vps_status": state.get("status", "ONLINE"),
             "state_code": meta.get("state_code", "ACTIVE"),
             "vps_mode": state.get("mode", "SCHEDULED_10_22"),

@@ -68,15 +68,36 @@ class ServiceSupervisor:
                     continue
         return None
 
-    def _check_health(self, svc: Dict[str, Any]) -> Optional[bool]:
+    def _probe_health_and_version(self, svc: Dict[str, Any]) -> Tuple[Optional[bool], Optional[str]]:
         ep = (svc.get("health_endpoint") or "").strip()
-        if not ep:
-            return None
-        try:
-            r = self._http.get(ep, timeout=2)
-            return r.status_code == 200
-        except Exception:
-            return False
+        version: Optional[str] = None
+        health_ok: Optional[bool] = None
+        if ep:
+            try:
+                r = self._http.get(ep, timeout=2)
+                health_ok = r.status_code == 200
+                if health_ok:
+                    body = r.json()
+                    if isinstance(body, dict):
+                        data = body.get("data")
+                        if isinstance(data, dict) and data.get("version"):
+                            version = str(data["version"]).strip()
+                        elif body.get("version"):
+                            version = str(body["version"]).strip()
+            except Exception:
+                health_ok = False
+        if not version:
+            work_dir = (svc.get("work_dir") or "").strip()
+            if work_dir:
+                vf = Path(work_dir) / "VERSION"
+                if vf.is_file():
+                    try:
+                        val = vf.read_text(encoding="utf-8", errors="ignore").strip()
+                        if val:
+                            version = val
+                    except Exception:
+                        pass
+        return health_ok, version
 
     def _ensure_trading_prerequisites(self, svc: Dict[str, Any]) -> None:
         """
@@ -317,7 +338,7 @@ class ServiceSupervisor:
 
         for svc in services:
             proc_obj = self._find_matching_process(svc)
-            health = self._check_health(svc)
+            health, svc_version = self._probe_health_and_version(svc)
             is_running = (proc_obj is not None) or (health is True)
 
             pid = proc_obj.pid if proc_obj else (svc.get("pid") if is_running else None)
@@ -351,6 +372,7 @@ class ServiceSupervisor:
                     "ram_mb": ram_mb,
                     "uptime_seconds": uptime_sec,
                     "health_ok": health,
+                    "version": svc_version,
                     "recent_logs": self._tail_service_file_logs(svc["service_id"], limit=15),
                 }
             )

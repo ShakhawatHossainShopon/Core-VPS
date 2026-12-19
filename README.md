@@ -1,4 +1,4 @@
-# Core-VPS (`v10.2.0`)
+# Core-VPS (`v1.0.0`)
 
 Standalone **Universal Personal VPS Core** for Windows 10/11 64-bit. Decouples laptop hardware/power/lid/RTC/sleep supervision from individual applications so one universal supervisor hosts:
 - `trading_engine` (`C:\mt5-vps`, Priority `1`, Port `5000`)
@@ -41,3 +41,6 @@ Register via `POST /api/core/services` or click **+ Register Agent** on `/dashbo
   "enabled": true
 }
 ```
+
+## Release Log
+- **`v1.0.0`**: Initial standalone Universal Personal VPS Core (`0.0.0.0:5050` LAN access + Private firewall rule, per-agent live version probing, Tailwind Light-Mode institutional dashboard with action spinners, Win32 lid/power/S3 RTC sentinel, and automatic `C:\mt5-vps\.env` fallback).
