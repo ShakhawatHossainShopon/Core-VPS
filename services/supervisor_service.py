@@ -333,6 +333,39 @@ class ServiceSupervisor:
         except Exception:
             return []
 
+    def _compute_process_tree_rss_mb(self, proc_obj: Optional[psutil.Process], local_port: Optional[int]) -> Optional[float]:
+        seen: Dict[int, psutil.Process] = {}
+        if proc_obj is not None:
+            try:
+                if proc_obj.is_running():
+                    seen[proc_obj.pid] = proc_obj
+                for child in proc_obj.children(recursive=True):
+                    if child.pid not in seen:
+                        seen[child.pid] = child
+            except (psutil.NoSuchProcess, psutil.AccessDenied):
+                pass
+        if local_port and int(local_port) > 0:
+            try:
+                target_port = int(local_port)
+                for conn in psutil.net_connections(kind="inet"):
+                    if conn.status == psutil.CONN_LISTEN and conn.laddr and conn.laddr.port == target_port and conn.pid:
+                        if conn.pid not in seen:
+                            try:
+                                seen[conn.pid] = psutil.Process(conn.pid)
+                            except (psutil.NoSuchProcess, psutil.AccessDenied):
+                                pass
+            except (psutil.AccessDenied, Exception):
+                pass
+        if not seen:
+            return None
+        total_rss = 0
+        for p in seen.values():
+            try:
+                total_rss += p.memory_info().rss
+            except (psutil.NoSuchProcess, psutil.AccessDenied):
+                continue
+        return round(total_rss / (1024 * 1024), 1)
+
     def get_all_services_snapshot(self) -> Dict[str, Any]:
         services = core_model.list_services()
         enriched: List[Dict[str, Any]] = []
@@ -345,12 +378,10 @@ class ServiceSupervisor:
             is_running = (proc_obj is not None) or (health is True)
 
             pid = proc_obj.pid if proc_obj else (svc.get("pid") if is_running else None)
-            ram_mb = None
+            ram_mb = self._compute_process_tree_rss_mb(proc_obj, svc.get("local_port")) if is_running else None
             uptime_sec = 0
             if proc_obj is not None:
                 try:
-                    mem = proc_obj.memory_info()
-                    ram_mb = round(mem.rss / (1024 * 1024), 1)
                     uptime_sec = max(0, int(now - proc_obj.create_time()))
                 except (psutil.NoSuchProcess, psutil.AccessDenied):
                     pass
@@ -373,6 +404,7 @@ class ServiceSupervisor:
                     "runtime_status": runtime_status,
                     "pid": pid,
                     "ram_mb": ram_mb,
+                    "memory_mb": ram_mb,
                     "uptime_seconds": uptime_sec,
                     "health_ok": health,
                     "version": svc_version,
