@@ -416,9 +416,11 @@
             <td class="py-3.5 px-3">${healthBadge}</td>
             <td class="py-3.5 px-4 text-right">
               <div class="inline-flex items-center gap-1.5">
-                <button onclick="controlService('${esc(s.service_id)}','start', this)" class="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white transition disabled:opacity-60">Start</button>
-                <button onclick="controlService('${esc(s.service_id)}','restart', this)" class="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white transition disabled:opacity-60">Restart</button>
-                <button onclick="controlService('${esc(s.service_id)}','stop', this)" class="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold rounded-lg bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 transition disabled:opacity-60">Stop</button>
+                ${running
+                  ? `<button onclick="controlService('${esc(s.service_id)}','restart', this)" class="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white transition disabled:opacity-60">Restart</button>
+                     <button onclick="controlService('${esc(s.service_id)}','stop', this)" class="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold rounded-lg bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 transition disabled:opacity-60">Stop</button>`
+                  : `<button onclick="controlService('${esc(s.service_id)}','start', this)" class="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white transition disabled:opacity-60">Start</button>`
+                }
               </div>
             </td>
           </tr>
