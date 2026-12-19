@@ -99,6 +99,9 @@ class ServiceSupervisor:
                         pass
         return health_ok, version
 
+    def _check_health(self, svc: Dict[str, Any]) -> Optional[bool]:
+        return self._probe_health_and_version(svc)[0]
+
     def _ensure_trading_prerequisites(self, svc: Dict[str, Any]) -> None:
         """
         For `trading_engine`, ensure MetaTrader 5 (`terminal64.exe`) is launched FIRST
