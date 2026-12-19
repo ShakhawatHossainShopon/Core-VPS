@@ -4,6 +4,9 @@ from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
+_mt5_env = Path(os.getenv("TRADING_VPS_DIR", r"C:\mt5-vps").strip() or r"C:\mt5-vps") / ".env"
+if _mt5_env.is_file():
+    load_dotenv(_mt5_env, override=False)
 
 
 def _read_version() -> str:
@@ -32,6 +35,10 @@ class Settings:
         or r"C:\Program Files\MetaTrader 5\terminal64.exe"
     )
     TRADING_VPS_DIR: str = os.getenv("TRADING_VPS_DIR", r"C:\mt5-vps").strip()
+    API_BASE_URL: str = (os.getenv("API_BASE_URL", "https://trade.ponnostack.shop/api").strip() or "https://trade.ponnostack.shop/api").rstrip("/")
+    VPS_SYNC_URL: str = os.getenv("VPS_SYNC_URL", "").strip() or f"{API_BASE_URL}/vps/sync"
+    VPS_API_KEY: str = os.getenv("VPS_API_KEY", "").strip()
+    PONNOSTACK_SYNC_URL: str = os.getenv("PONNOSTACK_SYNC_URL", "").strip() or "https://ponnostack.shop/backend/api/vps/sync"
 
     VALID_MODES = ("SCHEDULED_10_22", "FULL_24_7")
 

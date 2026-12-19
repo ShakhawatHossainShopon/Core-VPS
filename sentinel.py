@@ -434,6 +434,60 @@ class CoreVpsSentinel:
                     pass
         self._core_api_proc = None
 
+    def push_remote_state(self, status: str, state_code: str, state_reason: str) -> None:
+        now_iso = datetime.now(timezone.utc).isoformat()
+        state = core_model.get_vps_state()
+        meta = core_model.get_sentinel_meta()
+        ac, pct = get_win32_power_status()
+        power = {
+            "battery_percent": None if pct == 255 else int(pct),
+            "ac_online": bool(ac == 1),
+            "charging": bool(ac == 1),
+            "lid_state": meta.get("lid_state", "UNKNOWN"),
+        }
+        if settings.VPS_SYNC_URL and settings.VPS_API_KEY:
+            try:
+                requests.post(
+                    settings.VPS_SYNC_URL,
+                    json={
+                        "vps_status": status,
+                        "state_code": state_code,
+                        "state_reason": state_reason,
+                        "vps_mode": state.get("mode", settings.VPS_MODE),
+                        "lid_state": meta.get("lid_state", "UNKNOWN"),
+                        "power": power,
+                        "timestamp": now_iso,
+                    },
+                    headers={"Content-Type": "application/json", "X-VPS-Key": settings.VPS_API_KEY},
+                    timeout=2.5,
+                )
+            except Exception:
+                pass
+        if settings.PONNOSTACK_SYNC_URL:
+            try:
+                p_payload = {
+                    "agent_status": {
+                        "service": "core_vps_sentinel",
+                        "version": settings.VERSION,
+                        "status": status,
+                    },
+                    "core_vps": {
+                        "version": settings.VERSION,
+                        "vps_status": status,
+                        "vps_mode": state.get("mode", settings.VPS_MODE),
+                        "lid_state": meta.get("lid_state", "UNKNOWN"),
+                        "power": power,
+                    },
+                    "timestamp": now_iso,
+                }
+                p_headers = {"Content-Type": "application/json", "User-Agent": "PonnoStackAgent/1.0"}
+                if settings.VPS_API_KEY:
+                    p_payload["vps_key"] = settings.VPS_API_KEY
+                    p_headers["X-VPS-Key"] = settings.VPS_API_KEY
+                requests.post(settings.PONNOSTACK_SYNC_URL, json=p_payload, headers=p_headers, timeout=2.5)
+            except Exception:
+                pass
+
     # --- Schedule Window (10:00 AM - 10:00 PM BDT) ---
     def should_night_sleep(self, mode: str) -> Tuple[bool, Optional[datetime]]:
         if settings.normalize_mode(mode) != "SCHEDULED_10_22":
@@ -458,6 +512,7 @@ class CoreVpsSentinel:
         )
         core_model.upsert_vps_state(status="NIGHT_SLEEP")
         core_model.update_sentinel_meta(state_code="NIGHT_SLEEP", last_sleep_reason="NIGHT_SLEEP")
+        self.push_remote_state("NIGHT_SLEEP", "NIGHT_SLEEP", f"Outside SCHEDULED_10_22; sleeping until {next_wake_bdt.strftime('%H:%M')} BDT")
         supervisor_service.stop_all_services_reverse()
         sleep_start = time.time()
         core_model.update_sentinel_meta(last_active_ts=sleep_start, last_sleep_reason="NIGHT_SLEEP")
@@ -485,12 +540,14 @@ class CoreVpsSentinel:
             state_code="ACTIVE",
         )
         self.wait_for_internet(max_seconds=60, force_reconnect=True)
+        self.push_remote_state("TRYING_ACTIVE", "TRYING_ACTIVE", "Woke from NIGHT_SLEEP; starting services")
 
     # --- Power-Outage S3 + 5-Min RTC Wake Loop ---
     def handle_low_battery_shutdown(self) -> None:
         logger.critical("CRITICAL LOW BATTERY (<=%s%%) on DC! Initiating safe shutdown...", CRITICAL_BATTERY_PERCENT)
         core_model.upsert_vps_state(status="LOW_BATTERY_SHUTDOWN")
         core_model.update_sentinel_meta(last_sleep_reason="LOW_BATTERY_SHUTDOWN", state_code="LOW_BATTERY_SHUTDOWN")
+        self.push_remote_state("LOW_BATTERY_SHUTDOWN", "LOW_BATTERY_SHUTDOWN", "Critical low battery shutdown")
         supervisor_service.stop_all_services_reverse()
         self.stop_core_api()
         run_hidden(["shutdown", "/s", "/t", "5", "/c", "Core-VPS: Critical low battery safe shutdown"])
@@ -531,6 +588,7 @@ class CoreVpsSentinel:
             last_sleep_reason="POWER_CUT_SLEEP",
             state_code="POWER_CUT_SLEEP",
         )
+        self.push_remote_state("POWER_CUT_SLEEP", "POWER_CUT_SLEEP", f"AC power outage (Battery={pct}%); entering S3 RTC loop")
         logger.warning("Confirmed AC power outage (Battery=%s%%). Stopping services in reverse priority & entering S3 RTC loop.", pct)
         supervisor_service.stop_all_services_reverse()
 
@@ -573,6 +631,7 @@ class CoreVpsSentinel:
             state_code="ACTIVE",
         )
         self.wait_for_internet(max_seconds=60, force_reconnect=True)
+        self.push_remote_state("TRYING_ACTIVE", "TRYING_ACTIVE", "Woke from NIGHT_SLEEP; starting services")
         self.ensure_core_api()
         supervisor_service.ensure_ordered_services()
 
