@@ -1,0 +1,43 @@
+# Core-VPS (`v10.2.0`)
+
+Standalone **Universal Personal VPS Core** for Windows 10/11 64-bit. Decouples laptop hardware/power/lid/RTC/sleep supervision from individual applications so one universal supervisor hosts:
+- `trading_engine` (`C:\mt5-vps`, Priority `1`, Port `5000`)
+- Future `PonnoStack` Marketing / Automation agents (Priority `10+`)
+- Any future Windows background service or FastAPI agent
+
+## Hardware & Power Guarantees
+- Hidden background execution via Windows Task Scheduler (`pythonw.exe`, Highest privileges, `AllowStartIfOnBatteries=True`, `DontStopIfGoingOnBatteries=True`, `WakeToRun=True`).
+- `Win32 GUID_LIDSWITCH_STATE_CHANGE` listener + persistent `lid_state`.
+- `ES_CONTINUOUS | ES_SYSTEM_REQUIRED` wake lock (prevents unattended sleep with Lid closed).
+- Power-plan locks (`LIDACTION=0`, `UNATTENDSLEEP=0`, `standby=0`, `RTCWAKE=1` on AC & DC) + Lenovo `\\.\EnergyDrv` Battery Conservation Mode.
+- Power outage handler: 5s debounce -> reverse-priority stop of running agents -> S3 Deep Sleep with 5-minute hardware RTC Wake Timer (`SetWaitableTimer fResume=True`) -> 30s anti-flash cooldown -> AC recovery (`netsh wlan connect`, TCP check, ordered priority restart).
+- Schedule modes: `SCHEDULED_10_22` (10:00 AM–10:00 PM BDT) and `FULL_24_7`.
+
+## API & Dashboard (`http://127.0.0.1:5050`)
+- `GET /dashboard` — Standalone Tailwind CSS Light-Mode control plane
+- `GET /api/core/health` — Core health check
+- `GET /api/core/snapshot` — Hardware telemetry, sentinel uptime, downtime logs, registered services, and recent logs
+- `POST /api/core/mode` — Switch `SCHEDULED_10_22` / `FULL_24_7`
+- `GET /api/core/services` — List registered services/agents
+- `POST /api/core/services` — Register or update an agent without editing Core code
+- `POST /api/core/services/{service_id}/{start|stop|restart}` — Lifecycle control
+- `GET /api/core/logs` — Filterable centralized logs (`source`, `level`, `limit`)
+
+## Adding Future PonnoStack / Custom Agents
+Register via `POST /api/core/services` or click **+ Register Agent** on `/dashboard`:
+```json
+{
+  "service_id": "ponnostack_marketing",
+  "display_name": "PonnoStack Marketing Agent",
+  "owner_app": "ponnostack",
+  "work_dir": "C:\\ponnostack-marketing",
+  "start_command": "C:\\ponnostack-marketing\\venv\\Scripts\\pythonw.exe main.py",
+  "process_match": "ponnostack-marketing",
+  "local_port": 5060,
+  "health_endpoint": "http://127.0.0.1:5060/health",
+  "priority_order": 10,
+  "schedule_policy": "FOLLOW_VPS_MODE",
+  "auto_restart": true,
+  "enabled": true
+}
+```

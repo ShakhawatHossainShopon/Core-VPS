@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Core-VPS — Universal Personal VPS Control Plane</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+    <!-- Top Live Laptop Status & Mode Bar -->
+    <header class="bg-white border border-slate-200 rounded-2xl shadow-sm p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+      <div class="flex items-start sm:items-center gap-3.5">
+        <div id="status-dot-wrap" class="w-11 h-11 rounded-xl bg-indigo-50 border border-indigo-200 flex items-center justify-center shrink-0">
+          <span id="status-dot" class="w-3.5 h-3.5 rounded-full bg-emerald-500"></span>
+        </div>
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            <h1 class="text-lg sm:text-xl font-bold tracking-tight text-slate-900">Universal Personal VPS Core</h1>
+            <span id="core-version-badge" class="px-2 py-0.5 text-xs font-semibold rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">v10.2.0</span>
+            <span id="vps-status-badge" class="px-2.5 py-0.5 text-xs font-semibold rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">LOADING</span>
+          </div>
+          <p id="status-subtitle" class="text-xs sm:text-sm text-slate-500 mt-0.5">Connecting to 127.0.0.1:5050...</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2.5">
+        <div class="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200">
+          <button id="btn-mode-scheduled" onclick="setMode('SCHEDULED_10_22')" class="px-3 py-1.5 text-xs font-semibold rounded-lg transition">
+            Scheduled (10 AM–10 PM)
+          </button>
+          <button id="btn-mode-full" onclick="setMode('FULL_24_7')" class="px-3 py-1.5 text-xs font-semibold rounded-lg transition">
+            Full 24/7
+          </button>
+        </div>
+        <button onclick="openRegisterModal()" class="px-3.5 py-2 text-xs font-semibold rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition">
+          + Register Agent
+        </button>
+        <button onclick="refreshAll(true)" class="px-3 py-2 text-xs font-semibold rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 transition">
+          Refresh
+        </button>
+      </div>
+    </header>
+
+    <!-- Toast -->
+    <div id="toast" class="hidden rounded-xl px-4 py-3 text-sm font-medium border shadow-sm"></div>
+
+    <!-- Hardware & Power Health KPI Grid -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Power &amp; Battery</span>
+          <span id="ac-badge" class="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-slate-100 text-slate-700">--</span>
+        </div>
+        <div class="mt-2 flex items-baseline gap-2">
+          <span id="battery-pct" class="text-2xl font-bold text-slate-900">--%</span>
+          <span id="watts-est" class="text-xs text-slate-500">~-- W</span>
+        </div>
+        <div class="mt-2 text-xs text-slate-600 space-y-1">
+          <div class="flex justify-between"><span>Conservation Lock</span><span id="conservation-val" class="font-semibold">--</span></div>
+          <div class="flex justify-between"><span>Battery Health</span><span id="battery-health" class="font-semibold">--</span></div>
+        </div>
+      </div>
+
+      <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">CPU, RAM &amp; Thermal</span>
+          <span id="temp-badge" class="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-slate-100 text-slate-700">--°C</span>
+        </div>
+        <div class="mt-2 flex items-baseline gap-2">
+          <span id="cpu-pct" class="text-2xl font-bold text-slate-900">--%</span>
+          <span class="text-xs text-slate-500">CPU</span>
+        </div>
+        <div class="mt-2 text-xs text-slate-600 space-y-1">
+          <div class="flex justify-between"><span>RAM Used</span><span id="ram-val" class="font-semibold">--</span></div>
+          <div class="flex justify-between"><span>Disk C: Free</span><span id="disk-val" class="font-semibold">--</span></div>
+        </div>
+      </div>
+
+      <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Network &amp; Lid</span>
+          <span id="lid-badge" class="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-slate-100 text-slate-700">--</span>
+        </div>
+        <div class="mt-2 flex items-baseline gap-2">
+          <span id="wifi-ssid" class="text-lg font-bold text-slate-900 truncate">--</span>
+        </div>
+        <div class="mt-2 text-xs text-slate-600 space-y-1">
+          <div class="flex justify-between"><span>Wi-Fi Signal</span><span id="wifi-sig" class="font-semibold">--</span></div>
+          <div class="flex justify-between"><span>TCP Latency</span><span id="net-lat" class="font-semibold">--</span></div>
+        </div>
+      </div>
+
+      <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Sentinel &amp; Uptime</span>
+          <span id="agents-count-badge" class="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-indigo-50 text-indigo-700">0 / 0</span>
+        </div>
+        <div class="mt-2 flex items-baseline gap-2">
+          <span id="sentinel-uptime" class="text-2xl font-bold text-slate-900">--</span>
+        </div>
+        <div class="mt-2 text-xs text-slate-600 space-y-1">
+          <div class="flex justify-between"><span>Continuous VPS</span><span id="continuous-uptime" class="font-semibold">--</span></div>
+          <div class="flex justify-between"><span>Windows Uptime</span><span id="win-uptime" class="font-semibold">--</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Registered Agents & Services Panel -->
+    <section class="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+        <div>
+          <h2 class="text-base font-bold text-slate-900">Registered Agents &amp; Services</h2>
+          <p class="text-xs text-slate-500">Ordered priority startup, health checks, auto-restart &amp; graceful reverse-priority shutdown</p>
+        </div>
+        <div id="services-summary-pill" class="text-xs font-semibold text-slate-600 bg-slate-100 px-3 py-1 rounded-full self-start sm:self-auto">
+          Loading services...
+        </div>
+      </div>
+      <div id="services-list" class="divide-y divide-slate-200">
+        <div class="p-6 text-sm text-slate-500">Loading registered services...</div>
+      </div>
+    </section>
+
+    <!-- Centralized Logs + Downtime Logs -->
+    <section class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <!-- Centralized Live Log Viewer -->
+      <div class="lg:col-span-2 bg-white border border-slate-200 rounded-2xl shadow-sm flex flex-col overflow-hidden">
+        <div class="px-5 py-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div>
+            <h2 class="text-base font-bold text-slate-900">Centralized Live Log Viewer</h2>
+            <p class="text-xs text-slate-500">Core Sentinel + registered service stdout/stderr</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <select id="log-source-filter" onchange="loadLogs()" class="text-xs border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white text-slate-700">
+              <option value="all">All Sources</option>
+              <option value="core">Core Only</option>
+            </select>
+            <select id="log-level-filter" onchange="loadLogs()" class="text-xs border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white text-slate-700">
+              <option value="all">All Levels</option>
+              <option value="INFO">INFO</option>
+              <option value="WARN">WARN</option>
+              <option value="ERROR">ERROR</option>
+            </select>
+          </div>
+        </div>
+        <div id="logs-container" class="p-4 bg-slate-900 text-slate-100 mono text-xs h-80 overflow-y-auto space-y-1.5">
+          <div class="text-slate-400">Loading logs...</div>
+        </div>
+      </div>
+
+      <!-- Downtime Logs -->
+      <div class="bg-white border border-slate-200 rounded-2xl shadow-sm flex flex-col overflow-hidden">
+        <div class="px-5 py-4 border-b border-slate-200">
+          <h2 class="text-base font-bold text-slate-900">Downtime &amp; Sleep Events</h2>
+          <p class="text-xs text-slate-500">Recent power-cut, night-sleep &amp; recovery logs</p>
+        </div>
+        <div id="downtime-list" class="divide-y divide-slate-200 max-h-80 overflow-y-auto">
+          <div class="p-4 text-xs text-slate-500">Loading downtime history...</div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Register New Agent Modal -->
+  <div id="register-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+    <div class="bg-white border border-slate-200 rounded-2xl shadow-xl max-w-lg w-full p-5 space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-200 pb-3">
+        <h3 class="text-base font-bold text-slate-900">Register New Agent / Service</h3>
+        <button onclick="closeRegisterModal()" class="text-slate-400 hover:text-slate-700 text-sm font-semibold">Close</button>
+      </div>
+      <form id="register-form" onsubmit="submitRegister(event)" class="space-y-3 text-xs">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Service ID</label>
+            <input name="service_id" required placeholder="e.g. ponnostack_worker" class="w-full border border-slate-300 rounded-lg px-2.5 py-2" />
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Display Name</label>
+            <input name="display_name" required placeholder="e.g. PonnoStack Worker" class="w-full border border-slate-300 rounded-lg px-2.5 py-2" />
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Owner App</label>
+            <input name="owner_app" value="ponnostack" required class="w-full border border-slate-300 rounded-lg px-2.5 py-2" />
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Priority Order</label>
+            <input name="priority_order" type="number" value="15" min="1" max="999" required class="w-full border border-slate-300 rounded-lg px-2.5 py-2" />
+          </div>
+        </div>
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">Working Directory</label>
+          <input name="work_dir" required placeholder="C:\ponnostack-agent" class="w-full border border-slate-300 rounded-lg px-2.5 py-2 mono" />
+        </div>
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">Start Command</label>
+          <input name="start_command" required placeholder="C:\ponnostack-agent\venv\Scripts\pythonw.exe main.py" class="w-full border border-slate-300 rounded-lg px-2.5 py-2 mono" />
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Process Match (optional)</label>
+            <input name="process_match" placeholder="main.py|ponnostack" class="w-full border border-slate-300 rounded-lg px-2.5 py-2 mono" />
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Local Port (0 if none)</label>
+            <input name="local_port" type="number" value="0" min="0" class="w-full border border-slate-300 rounded-lg px-2.5 py-2" />
+          </div>
+        </div>
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">Health Endpoint (optional)</label>
+          <input name="health_endpoint" placeholder="http://127.0.0.1:5060/health" class="w-full border border-slate-300 rounded-lg px-2.5 py-2 mono" />
+        </div>
+        <div class="flex flex-wrap items-center gap-4 pt-1">
+          <label class="inline-flex items-center gap-1.5 font-medium text-slate-700">
+            <input type="checkbox" name="auto_restart" checked class="rounded border-slate-300" /> Auto-Restart
+          </label>
+          <label class="inline-flex items-center gap-1.5 font-medium text-slate-700">
+            <input type="checkbox" name="enabled" checked class="rounded border-slate-300" /> Enabled
+          </label>
+        </div>
+        <div class="flex justify-end gap-2 pt-3 border-t border-slate-200">
+          <button type="button" onclick="closeRegisterModal()" class="px-3 py-2 rounded-xl border border-slate-200 text-slate-700 font-semibold">Cancel</button>
+          <button type="submit" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold">Save Agent</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    let lastServices = [];
+
+    function fmtDuration(sec) {
+      sec = Math.max(0, Math.floor(Number(sec || 0)));
+      const d = Math.floor(sec / 86400);
+      const h = Math.floor((sec % 86400) / 3600);
+      const m = Math.floor((sec % 3600) / 60);
+      const s = sec % 60;
+      if (d > 0) return `${d}d ${h}h ${m}m`;
+      if (h > 0) return `${h}h ${m}m`;
+      if (m > 0) return `${m}m ${s}s`;
+      return `${s}s`;
+    }
+
+    function showToast(msg, isError = false) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.className = isError
+        ? 'rounded-xl px-4 py-3 text-sm font-medium border shadow-sm bg-rose-50 text-rose-800 border-rose-200'
+        : 'rounded-xl px-4 py-3 text-sm font-medium border shadow-sm bg-emerald-50 text-emerald-800 border-emerald-200';
+      el.classList.remove('hidden');
+      setTimeout(() => el.classList.add('hidden'), 4500);
+    }
+
+    function esc(str) {
+      return String(str ?? '').replace(/[&<>"']/g, m => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[m]));
+    }
+
+    async function fetchJson(url, opts = {}) {
+      const res = await fetch(url, {
+        headers: { 'Content-Type': 'application/json' },
+        ...opts
+      });
+      const json = await res.json();
+      if (!res.ok || json.success === false) {
+        throw new Error(json.detail || json.message || `HTTP ${res.status}`);
+      }
+      return json;
+    }
+
+    function renderSnapshot(data) {
+      document.getElementById('core-version-badge').textContent = `v${data.version || '10.2.0'}`;
+      const statusBadge = document.getElementById('vps-status-badge');
+      const statusDot = document.getElementById('status-dot');
+      const statusText = data.vps_status || 'UNKNOWN';
+      statusBadge.textContent = statusText;
+      const isOnline = statusText === 'ONLINE' || statusText === 'RUNNING';
+      statusBadge.className = isOnline
+        ? 'px-2.5 py-0.5 text-xs font-semibold rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200'
+        : 'px-2.5 py-0.5 text-xs font-semibold rounded-full bg-amber-50 text-amber-700 border border-amber-200';
+      statusDot.className = isOnline ? 'w-3.5 h-3.5 rounded-full bg-emerald-500' : 'w-3.5 h-3.5 rounded-full bg-amber-500';
+
+      const mode = data.vps_mode || 'SCHEDULED_10_22';
+      document.getElementById('btn-mode-scheduled').className = mode === 'SCHEDULED_10_22'
+        ? 'px-3 py-1.5 text-xs font-semibold rounded-lg bg-white text-indigo-700 shadow-sm'
+        : 'px-3 py-1.5 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900';
+      document.getElementById('btn-mode-full').className = mode === 'FULL_24_7'
+        ? 'px-3 py-1.5 text-xs font-semibold rounded-lg bg-white text-indigo-700 shadow-sm'
+        : 'px-3 py-1.5 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900';
+
+      const p = data.power || {};
+      const h = data.system_health || {};
+      document.getElementById('status-subtitle').textContent =
+        `State: ${data.state_code || '--'} · Mode: ${mode} · Last refreshed ${new Date().toLocaleTimeString()}`;
+
+      const acBadge = document.getElementById('ac-badge');
+      acBadge.textContent = p.ac_online ? (p.charging ? 'AC Charging' : 'AC Online') : 'On Battery';
+      acBadge.className = p.ac_online
+        ? 'px-2 py-0.5 text-[11px] font-semibold rounded-full bg-emerald-50 text-emerald-700'
+        : 'px-2 py-0.5 text-[11px] font-semibold rounded-full bg-rose-50 text-rose-700';
+
+      document.getElementById('battery-pct').textContent = p.battery_percent != null ? `${p.battery_percent}%` : '--%';
+      document.getElementById('watts-est').textContent = p.estimated_watts != null ? `~${Number(p.estimated_watts).toFixed(1)} W` : '~-- W';
+      document.getElementById('conservation-val').textContent = p.conservation_mode ? 'LOCKED (ON)' : 'OFF';
+      document.getElementById('battery-health').textContent = p.battery_health_pct != null ? `${Number(p.battery_health_pct).toFixed(1)}%` : '--';
+
+      document.getElementById('cpu-pct').textContent = h.cpu_percent != null ? `${Number(h.cpu_percent).toFixed(0)}%` : '--%';
+      document.getElementById('temp-badge').textContent = h.cpu_temp_c != null ? `${Number(h.cpu_temp_c).toFixed(0)}°C` : 'N/A';
+      document.getElementById('ram-val').textContent = h.ram_used_gb != null ? `${Number(h.ram_used_gb).toFixed(1)} / ${Number(h.ram_total_gb).toFixed(1)} GB (${Number(h.ram_percent).toFixed(0)}%)` : '--';
+      document.getElementById('disk-val').textContent = h.disk_c_free_gb != null ? `${Number(h.disk_c_free_gb).toFixed(1)} / ${Number(h.disk_c_total_gb).toFixed(1)} GB` : '--';
+
+      const lidBadge = document.getElementById('lid-badge');
+      const lidState = data.lid_state || p.lid_state || 'UNKNOWN';
+      lidBadge.textContent = `Lid: ${lidState}`;
+      document.getElementById('wifi-ssid').textContent = h.wifi_ssid || 'Disconnected';
+      document.getElementById('wifi-sig').textContent = h.wifi_signal_pct != null ? `${h.wifi_signal_pct}%` : '--';
+      document.getElementById('net-lat').textContent = h.net_latency_ms != null ? `${Number(h.net_latency_ms).toFixed(0)} ms` : '--';
+
+      const svcWrap = data.services || {};
+      document.getElementById('agents-count-badge').textContent = `${svcWrap.running_count || 0} / ${svcWrap.enabled_count || 0} active`;
+      document.getElementById('sentinel-uptime').textContent = fmtDuration(h.sentinel_uptime_sec);
+      document.getElementById('continuous-uptime').textContent = fmtDuration(h.continuous_vps_uptime_sec);
+      document.getElementById('win-uptime').textContent = fmtDuration(h.windows_uptime_sec);
+
+      renderServices(svcWrap);
+      renderDowntimes(data.downtime_logs || []);
+      updateLogSourceOptions(svcWrap.services || []);
+    }
+
+    function renderServices(svcWrap) {
+      const list = svcWrap.services || [];
+      lastServices = list;
+      document.getElementById('services-summary-pill').textContent =
+        `${svcWrap.running_count || 0} running · ${svcWrap.enabled_count || 0} enabled · ${svcWrap.total_count || 0} total`;
+
+      const container = document.getElementById('services-list');
+      if (!list.length) {
+        container.innerHTML = '<div class="p-6 text-sm text-slate-500">No services registered yet.</div>';
+        return;
+      }
+
+      container.innerHTML = list.map(s => {
+        const running = s.runtime_status === 'RUNNING';
+        const disabled = !s.enabled;
+        const badgeClass = running
+          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+          : (disabled ? 'bg-slate-100 text-slate-500 border-slate-200' : 'bg-amber-50 text-amber-700 border-amber-200');
+        const badgeText = running ? 'RUNNING' : (disabled ? 'DISABLED' : (s.runtime_status || 'STOPPED'));
+        const healthBadge = s.health_endpoint
+          ? (s.health_ok
+            ? '<span class="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-emerald-50 text-emerald-700">Health OK</span>'
+            : '<span class="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-slate-100 text-slate-600">Health N/A</span>')
+          : '';
+        return `
+          <div class="p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 hover:bg-slate-50/70 transition">
+            <div class="space-y-1.5 min-w-0">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="px-2 py-0.5 text-[11px] font-bold rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200">P${esc(s.priority_order)}</span>
+                <h3 class="text-sm font-bold text-slate-900">${esc(s.display_name)}</h3>
+                <span class="mono text-xs text-slate-500">(${esc(s.service_id)})</span>
+                <span class="px-2 py-0.5 text-[11px] font-semibold rounded-full border ${badgeClass}">${badgeText}</span>
+                <span class="px-2 py-0.5 text-[11px] font-medium rounded-full bg-slate-100 text-slate-600">${esc(s.owner_app)}</span>
+                ${healthBadge}
+              </div>
+              <div class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
+                <span>PID: <strong class="mono">${s.pid || '--'}</strong></span>
+                <span>Port: <strong class="mono">${s.local_port || '--'}</strong></span>
+                <span>RAM: <strong>${s.ram_mb != null ? Number(s.ram_mb).toFixed(1) + ' MB' : '--'}</strong></span>
+                <span>Uptime: <strong>${s.uptime_seconds ? fmtDuration(s.uptime_seconds) : '--'}</strong></span>
+                <span>Auto-Restart: <strong>${s.auto_restart ? 'ON' : 'OFF'}</strong></span>
+              </div>
+              <div class="text-[11px] text-slate-400 mono truncate">${esc(s.work_dir)} · ${esc(s.start_command)}</div>
+              ${s.last_error ? `<div class="text-xs text-rose-600 font-medium">Last Error: ${esc(s.last_error)}</div>` : ''}
+            </div>
+            <div class="flex flex-wrap items-center gap-2 shrink-0">
+              <button onclick="controlService('${esc(s.service_id)}','start')" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white transition">Start</button>
+              <button onclick="controlService('${esc(s.service_id)}','restart')" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white transition">Restart</button>
+              <button onclick="controlService('${esc(s.service_id)}','stop')" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 transition">Stop</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderDowntimes(rows) {
+      const el = document.getElementById('downtime-list');
+      if (!rows.length) {
+        el.innerHTML = '<div class="p-4 text-xs text-slate-500">No downtime events recorded yet.</div>';
+        return;
+      }
+      el.innerHTML = rows.slice(0, 15).map(r => `
+        <div class="p-3.5 text-xs space-y-1">
+          <div class="flex items-center justify-between">
+            <span class="font-semibold text-slate-800">${esc(r.reason || 'EVENT')}</span>
+            <span class="mono text-slate-500">${r.duration_seconds != null ? fmtDuration(r.duration_seconds) : 'active'}</span>
+          </div>
+          <div class="text-[11px] text-slate-500">${esc(r.started_at || '')}${r.ended_at ? ' → ' + esc(r.ended_at) : ''}</div>
+        </div>
+      `).join('');
+    }
+
+    function updateLogSourceOptions(services) {
+      const sel = document.getElementById('log-source-filter');
+      const current = sel.value;
+      const base = ['<option value="all">All Sources</option>', '<option value="core">Core Only</option>'];
+      const extra = services.map(s => `<option value="${esc(s.service_id)}">${esc(s.display_name)}</option>`);
+      sel.innerHTML = base.concat(extra).join('');
+      if ([...sel.options].some(o => o.value === current)) sel.value = current;
+    }
+
+    async function loadLogs() {
+      try {
+        const src = document.getElementById('log-source-filter').value || 'all';
+        const lvl = document.getElementById('log-level-filter').value || 'all';
+        const res = await fetchJson(`/api/core/logs?source=${encodeURIComponent(src)}&level=${encodeURIComponent(lvl)}&limit=120`);
+        const rows = res.data || [];
+        const box = document.getElementById('logs-container');
+        if (!rows.length) {
+          box.innerHTML = '<div class="text-slate-400">No matching logs.</div>';
+          return;
+        }
+        box.innerHTML = rows.map(r => {
+          const color = r.level === 'ERROR' ? 'text-rose-400' : (r.level === 'WARN' ? 'text-amber-300' : 'text-emerald-300');
+          const tag = r.service_id ? `[${esc(r.service_id)}]` : '[core]';
+          return `<div><span class="text-slate-500">${esc(r.timestamp || '')}</span> <span class="${color} font-semibold">${esc(r.level || 'INFO')}</span> <span class="text-indigo-300">${tag}</span> <span>${esc(r.message || '')}</span></div>`;
+        }).join('');
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    async function setMode(mode) {
+      try {
+        const res = await fetchJson('/api/core/mode', {
+          method: 'POST',
+          body: JSON.stringify({ mode })
+        });
+        showToast(res.message || `Mode switched to ${mode}`);
+        await refreshAll(false);
+      } catch (e) {
+        showToast(`Mode switch failed: ${e.message}`, true);
+      }
+    }
+
+    async function controlService(serviceId, action) {
+      try {
+        const res = await fetchJson(`/api/core/services/${encodeURIComponent(serviceId)}/${action}`, { method: 'POST' });
+        showToast(res.message || `${serviceId} ${action} ok`);
+        await refreshAll(false);
+      } catch (e) {
+        showToast(`${serviceId} ${action} failed: ${e.message}`, true);
+      }
+    }
+
+    function openRegisterModal() {
+      document.getElementById('register-modal').classList.remove('hidden');
+    }
+    function closeRegisterModal() {
+      document.getElementById('register-modal').classList.add('hidden');
+    }
+
+    async function submitRegister(e) {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const payload = {
+        service_id: fd.get('service_id').trim(),
+        display_name: fd.get('display_name').trim(),
+        owner_app: fd.get('owner_app').trim(),
+        work_dir: fd.get('work_dir').trim(),
+        start_command: fd.get('start_command').trim(),
+        process_match: fd.get('process_match').trim(),
+        local_port: Number(fd.get('local_port') || 0),
+        health_endpoint: fd.get('health_endpoint').trim(),
+        priority_order: Number(fd.get('priority_order') || 10),
+        schedule_policy: 'FOLLOW_VPS_MODE',
+        auto_restart: fd.get('auto_restart') === 'on',
+        enabled: fd.get('enabled') === 'on'
+      };
+      try {
+        const res = await fetchJson('/api/core/services', {
+          method: 'POST',
+          body: JSON.stringify(payload)
+        });
+        showToast(res.message || 'Agent registered');
+        closeRegisterModal();
+        e.target.reset();
+        await refreshAll(false);
+      } catch (err) {
+        showToast(`Register failed: ${err.message}`, true);
+      }
+    }
+
+    async function refreshAll(showErrorToast = false) {
+      try {
+        const snap = await fetchJson('/api/core/snapshot');
+        renderSnapshot(snap.data);
+        await loadLogs();
+      } catch (e) {
+        if (showErrorToast) showToast(`Refresh failed: ${e.message}`, true);
+      }
+    }
+
+    refreshAll(true);
+    setInterval(() => refreshAll(false), 5000);
+  </script>
+</body>
+</html>

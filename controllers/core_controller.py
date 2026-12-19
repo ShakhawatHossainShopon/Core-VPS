@@ -1,0 +1,119 @@
+from datetime import datetime, timezone
+from typing import Any, Dict, Optional
+from core.config import settings
+from core.logger import core_log_buffer
+from models import core_model
+from models.core_model import ModeUpdateRequest, ServiceRegisterRequest
+from services.power_service import power_service
+from services.supervisor_service import supervisor_service
+
+
+def get_health() -> Dict[str, Any]:
+    return {
+        "success": True,
+        "data": {
+            "service": "core-vps",
+            "version": settings.VERSION,
+            "status": "OK",
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+        },
+        "message": "Core-VPS Healthy",
+    }
+
+
+def get_snapshot() -> Dict[str, Any]:
+    state = core_model.get_vps_state()
+    meta = core_model.get_sentinel_meta()
+    power = power_service.get_power_telemetry()
+    system_health = power_service.get_system_health()
+    services_snap = supervisor_service.get_all_services_snapshot()
+    downtime_logs = core_model.get_downtime_logs(limit=10)
+    logs = get_logs(source="all", level="all", limit=100)["data"]
+
+    return {
+        "success": True,
+        "data": {
+            "version": settings.VERSION,
+            "vps_status": state.get("status", "ONLINE"),
+            "state_code": meta.get("state_code", "ACTIVE"),
+            "vps_mode": state.get("mode", "SCHEDULED_10_22"),
+            "lid_state": meta.get("lid_state", "UNKNOWN"),
+            "power": power,
+            "system_health": system_health,
+            "downtime_logs": downtime_logs,
+            "services": services_snap,
+            "logs": logs,
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+        },
+        "message": "Core-VPS snapshot retrieved",
+    }
+
+
+def update_mode(req: ModeUpdateRequest) -> Dict[str, Any]:
+    try:
+        state = core_model.set_vps_mode(req.mode)
+        return {
+            "success": True,
+            "data": {"mode": state["mode"]},
+            "message": f"VPS mode set to {state['mode']}",
+        }
+    except Exception as exc:
+        return {"success": False, "data": None, "message": str(exc)}
+
+
+def list_services() -> Dict[str, Any]:
+    return {
+        "success": True,
+        "data": supervisor_service.get_all_services_snapshot(),
+        "message": "Registered services retrieved",
+    }
+
+
+def register_service(req: ServiceRegisterRequest) -> Dict[str, Any]:
+    try:
+        svc = core_model.upsert_service(req)
+        return {
+            "success": True,
+            "data": svc,
+            "message": f"Service '{svc['service_id']}' registered (priority={svc['priority_order']})",
+        }
+    except Exception as exc:
+        return {"success": False, "data": None, "message": str(exc)}
+
+
+def service_action(service_id: str, action: str) -> Dict[str, Any]:
+    act = (action or "").strip().lower()
+    if act == "start":
+        ok, msg = supervisor_service.start_service(service_id, enable_if_disabled=True)
+    elif act == "stop":
+        ok, msg = supervisor_service.stop_service(service_id, disable=False)
+    elif act == "restart":
+        ok, msg = supervisor_service.restart_service(service_id)
+    else:
+        return {"success": False, "data": None, "message": f"Unsupported action '{action}'"}
+    svc = core_model.get_service(service_id)
+    return {"success": ok, "data": svc, "message": msg}
+
+
+def get_logs(
+    source: str = "all",
+    level: str = "all",
+    limit: int = 120,
+) -> Dict[str, Any]:
+    src = (source or "all").strip().lower()
+    lvl = (level or "all").strip().upper()
+    lvl_filter: Optional[str] = None if lvl == "ALL" else lvl
+    items = []
+
+    if src in ("all", "core"):
+        items.extend(core_log_buffer.list_entries(limit=limit, level=lvl_filter))
+    if src != "core":
+        sid = None if src == "all" else src
+        items.extend(core_model.get_service_logs(service_id=sid, level=lvl_filter, limit=limit))
+
+    items.sort(key=lambda x: str(x.get("timestamp") or ""))
+    return {
+        "success": True,
+        "data": items[-max(1, min(limit, 300)) :],
+        "message": "Logs retrieved",
+    }
