@@ -106,7 +106,7 @@ def service_action(service_id: str, action: str) -> Dict[str, Any]:
     if act == "start":
         ok, msg = supervisor_service.start_service(service_id, enable_if_disabled=True)
     elif act == "stop":
-        ok, msg = supervisor_service.stop_service(service_id, disable=False)
+        ok, msg = supervisor_service.stop_service(service_id, disable=True)
     elif act == "restart":
         ok, msg = supervisor_service.restart_service(service_id)
     else:

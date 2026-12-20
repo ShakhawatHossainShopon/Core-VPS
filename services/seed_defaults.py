@@ -31,6 +31,20 @@ DEFAULT_SERVICES = [
         auto_restart=True,
         enabled=True,
     ),
+    ServiceRegisterRequest(
+        service_id="ponnostack_store_agent",
+        display_name="PonnoStack Store Agent",
+        owner_app="ponnostack_store",
+        work_dir=r"C:\ponnostack-store-agent",
+        start_command=r"C:\ponnostack-store-agent\venv\Scripts\python.exe main.py",
+        process_match="ponnostack-store-agent",
+        local_port=5070,
+        health_endpoint="http://127.0.0.1:5070/health",
+        priority_order=20,
+        schedule_policy="FOLLOW_VPS_MODE",
+        auto_restart=True,
+        enabled=True,
+    ),
 ]
 
 
