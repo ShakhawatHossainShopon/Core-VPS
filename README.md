@@ -1,9 +1,14 @@
-# Core-VPS (`v1.0.1`)
+# Core-VPS (`v2.0.0`)
 
 Standalone **Universal Personal VPS Core** for Windows 10/11 64-bit. Decouples laptop hardware/power/lid/RTC/sleep supervision from individual applications so one universal supervisor hosts:
 - `trading_engine` (`C:\mt5-vps`, Priority `1`, Port `5000`)
-- Future `PonnoStack` Marketing / Automation agents (Priority `10+`)
-- Any future Windows background service or FastAPI agent
+- `ponnostack_agent` (`C:\ponnostack-agent`, Priority `10`, Port `5060`)
+- `ponnostack_store_agent` (`C:\ponnostack-store-agent`, Priority `20`, Port `5070`)
+
+## Changelog
+- **`v2.0.0` (Major Release — 1-Click `Pull & Restart` + Terminal Logging):**
+  - Added `supervisor_service.pull_and_restart_service()` & `pull_and_restart_all()` (`POST /api/core/services/{service_id|all}/pull_restart`) running `git pull --ff-only` inside each agent's `work_dir`, streaming git output directly to the Core-VPS Dashboard Terminal (`service_logs` + `core_log_buffer`), and cleanly restarting the service.
+  - Added **`Pull & Restart`** buttons on every agent row and **`Pull & Restart All`** on the Managed Services header with loading spinners and immediate terminal log refresh (`dashboard/index.html`).
 
 ## Hardware & Power Guarantees
 - Hidden background execution via Windows Task Scheduler (`pythonw.exe`, Highest privileges, `AllowStartIfOnBatteries=True`, `DontStopIfGoingOnBatteries=True`, `WakeToRun=True`).

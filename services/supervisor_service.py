@@ -281,6 +281,71 @@ class ServiceSupervisor:
         time.sleep(1)
         return self.start_service(service_id, enable_if_disabled=True)
 
+    def pull_and_restart_service(self, service_id: str) -> Tuple[bool, str]:
+        """Run `git pull` in the service's work_dir, log output to terminal, and restart if pull succeeds."""
+        svc = core_model.get_service(service_id)
+        if not svc:
+            return False, f"Service '{service_id}' not found"
+        work_dir = str(svc.get("work_dir") or "").strip()
+        if not work_dir or not os.path.isdir(work_dir):
+            msg = f"Work directory not found: {work_dir}"
+            core_model.add_service_log(service_id, "ERROR", msg)
+            return False, msg
+        if not os.path.isdir(os.path.join(work_dir, ".git")):
+            msg = f"Not a git repository: {work_dir}"
+            core_model.add_service_log(service_id, "ERROR", msg)
+            return False, msg
+
+        core_model.add_service_log(service_id, "INFO", f"$ git pull (in {work_dir})")
+        logger.info("[%s] Running git pull in %s", service_id, work_dir)
+        try:
+            proc = subprocess.run(
+                ["git", "pull", "--ff-only"],
+                cwd=work_dir,
+                capture_output=True,
+                text=True,
+                timeout=60,
+                creationflags=CREATE_NO_WINDOW,
+            )
+        except Exception as exc:
+            err = f"git pull error: {exc}"
+            core_model.add_service_log(service_id, "ERROR", err)
+            logger.error("[%s] %s", service_id, err)
+            return False, err
+
+        combined_lines = [
+            ln.strip()
+            for ln in ((proc.stdout or "") + "\n" + (proc.stderr or "")).splitlines()
+            if ln.strip()
+        ]
+        for ln in combined_lines[:20]:
+            lvl = "ERROR" if proc.returncode != 0 else "INFO"
+            core_model.add_service_log(service_id, lvl, f"git: {ln}")
+            logger.info("[%s] git: %s", service_id, ln)
+
+        if proc.returncode != 0:
+            err_detail = combined_lines[-1] if combined_lines else f"exit code {proc.returncode}"
+            return False, f"Git pull failed ({err_detail})"
+
+        summary = combined_lines[0] if combined_lines else "Already up to date."
+        ok, msg = self.restart_service(service_id)
+        return ok, f"Pulled ({summary}) & {msg}"
+
+    def pull_and_restart_all(self) -> Tuple[bool, str]:
+        """Pull & restart all registered services in ascending priority_order."""
+        services = sorted(core_model.list_services(), key=lambda s: (s["priority_order"], s["service_id"]))
+        if not services:
+            return False, "No registered services found"
+        results: List[str] = []
+        all_ok = True
+        for svc in services:
+            sid = svc["service_id"]
+            ok, msg = self.pull_and_restart_service(sid)
+            if not ok:
+                all_ok = False
+            results.append(f"{sid}: {'OK' if ok else 'ERR'}")
+        return all_ok, "All services processed (" + ", ".join(results) + ")"
+
     def ensure_ordered_services(self) -> None:
         """Start enabled services in ascending priority_order and auto-heal crashed ones."""
         services = sorted(core_model.list_services(), key=lambda s: (s["priority_order"], s["service_id"]))

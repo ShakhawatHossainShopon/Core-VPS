@@ -119,8 +119,13 @@
           <h2 class="text-base font-bold text-slate-900">Registered Agents &amp; Services</h2>
           <p class="text-xs text-slate-500">Ordered priority startup, live version probing, health checks &amp; reverse-priority shutdown</p>
         </div>
-        <div id="services-summary-pill" class="text-xs font-semibold text-slate-600 bg-slate-100 px-3 py-1 rounded-full self-start sm:self-auto">
-          Loading services...
+        <div class="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <div id="services-summary-pill" class="text-xs font-semibold text-slate-600 bg-slate-100 px-3 py-1 rounded-full">
+            Loading services...
+          </div>
+          <button type="button" onclick="controlService('all','pull_restart', this)" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-semibold rounded-lg bg-sky-600 hover:bg-sky-700 text-white shadow-sm transition disabled:opacity-60">
+            Pull &amp; Restart All
+          </button>
         </div>
       </div>
       <div class="overflow-x-auto">
@@ -415,7 +420,8 @@
             </td>
             <td class="py-3.5 px-3">${healthBadge}</td>
             <td class="py-3.5 px-4 text-right">
-              <div class="inline-flex items-center gap-1.5">
+              <div class="inline-flex items-center gap-1.5 flex-wrap justify-end">
+                <button onclick="controlService('${esc(s.service_id)}','pull_restart', this)" class="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold rounded-lg bg-sky-600 hover:bg-sky-700 text-white transition disabled:opacity-60">Pull &amp; Restart</button>
                 ${running
                   ? `<button onclick="controlService('${esc(s.service_id)}','restart', this)" class="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white transition disabled:opacity-60">Restart</button>
                      <button onclick="controlService('${esc(s.service_id)}','stop', this)" class="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold rounded-lg bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 transition disabled:opacity-60">Stop</button>`
@@ -504,14 +510,20 @@
     }
 
     async function controlService(serviceId, action, btn) {
-      const labelMap = { start: 'Starting...', stop: 'Stopping...', restart: 'Restarting...' };
+      const labelMap = {
+        start: 'Starting...',
+        stop: 'Stopping...',
+        restart: 'Restarting...',
+        pull_restart: serviceId === 'all' ? 'Pulling & Restarting All...' : 'Pulling & Restarting...',
+      };
       const restore = setBtnLoading(btn, labelMap[action] || 'Working...');
       try {
         const res = await fetchJson(`/api/core/services/${encodeURIComponent(serviceId)}/${action}`, { method: 'POST' });
         showToast(res.message || `${serviceId} ${action} ok`);
-        await refreshAll(false);
+        await Promise.all([refreshAll(false), loadLogs(false)]);
       } catch (e) {
         showToast(`${serviceId} ${action} failed: ${e.message}`, true);
+        await loadLogs(false);
       } finally {
         restore();
       }

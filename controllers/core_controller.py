@@ -103,12 +103,17 @@ def register_service(req: ServiceRegisterRequest) -> Dict[str, Any]:
 
 def service_action(service_id: str, action: str) -> Dict[str, Any]:
     act = (action or "").strip().lower()
+    if service_id == "all" and act in ("pull_restart", "pull-restart", "pull_and_restart"):
+        ok, msg = supervisor_service.pull_and_restart_all()
+        return {"success": ok, "data": core_model.list_services(), "message": msg}
     if act == "start":
         ok, msg = supervisor_service.start_service(service_id, enable_if_disabled=True)
     elif act == "stop":
         ok, msg = supervisor_service.stop_service(service_id, disable=True)
     elif act == "restart":
         ok, msg = supervisor_service.restart_service(service_id)
+    elif act in ("pull_restart", "pull-restart", "pull_and_restart"):
+        ok, msg = supervisor_service.pull_and_restart_service(service_id)
     else:
         return {"success": False, "data": None, "message": f"Unsupported action '{action}'"}
     svc = core_model.get_service(service_id)
