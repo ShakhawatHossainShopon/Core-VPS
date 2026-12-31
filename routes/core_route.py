@@ -1,6 +1,11 @@
 from fastapi import APIRouter, Query
 from controllers import core_controller
-from models.core_model import ModeUpdateRequest, ScheduleUpdateRequest, ServiceRegisterRequest
+from models.core_model import (
+    DefaultPolicyUpdateRequest,
+    ModeUpdateRequest,
+    ScheduleUpdateRequest,
+    ServiceRegisterRequest,
+)
 
 router = APIRouter(prefix="/api/core", tags=["Core VPS"])
 
@@ -33,6 +38,12 @@ def list_services():
 @router.post("/services")
 def register_service(req: ServiceRegisterRequest):
     return core_controller.register_service(req)
+
+
+@router.post("/services/{service_id}/default-policy")
+@router.post("/services/{service_id}/default_policy")
+def update_service_default_policy(service_id: str, req: DefaultPolicyUpdateRequest):
+    return core_controller.update_service_default_policy(service_id, req)
 
 
 @router.post("/services/{service_id}/{action}")

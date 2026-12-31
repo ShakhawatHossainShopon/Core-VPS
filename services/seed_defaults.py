@@ -16,6 +16,7 @@ DEFAULT_SERVICES = [
         schedule_policy="FOLLOW_VPS_MODE",
         auto_restart=True,
         enabled=True,
+        default_enabled=True,
     ),
     ServiceRegisterRequest(
         service_id="ponnostack_agent",
@@ -30,6 +31,7 @@ DEFAULT_SERVICES = [
         schedule_policy="FOLLOW_VPS_MODE",
         auto_restart=True,
         enabled=False,
+        default_enabled=False,
     ),
     ServiceRegisterRequest(
         service_id="ponnostack_store_agent",
@@ -44,6 +46,7 @@ DEFAULT_SERVICES = [
         schedule_policy="FOLLOW_VPS_MODE",
         auto_restart=True,
         enabled=False,
+        default_enabled=False,
     ),
 ]
 

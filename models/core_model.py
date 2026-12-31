@@ -164,6 +164,11 @@ class ServiceRegisterRequest(BaseModel):
     schedule_policy: str = Field(default="FOLLOW_VPS_MODE")
     auto_restart: bool = Field(default=True)
     enabled: bool = Field(default=True)
+    default_enabled: Optional[bool] = Field(default=None)
+
+
+class DefaultPolicyUpdateRequest(BaseModel):
+    default_enabled: bool = Field(..., description="Whether this agent auto-starts on Core-VPS / laptop boot")
 
 
 def get_vps_state() -> Dict[str, Any]:
@@ -438,7 +443,8 @@ def _normalize_service_row(row: Any) -> Dict[str, Any]:
     d = dict(row)
     d["auto_restart"] = bool(d.get("auto_restart"))
     d["enabled"] = bool(d.get("enabled"))
-    d["default_enabled"] = get_default_enabled(d["service_id"])
+    raw_def = d.get("default_enabled")
+    d["default_enabled"] = get_default_enabled(d["service_id"]) if raw_def is None else bool(raw_def)
     d["priority_order"] = int(d.get("priority_order") or 50)
     d["local_port"] = int(d["local_port"]) if d.get("local_port") is not None else None
     d["pid"] = int(d["pid"]) if d.get("pid") is not None else None
@@ -470,14 +476,19 @@ def get_service(service_id: str) -> Optional[Dict[str, Any]]:
 def upsert_service(req: ServiceRegisterRequest) -> Dict[str, Any]:
     sid = req.service_id.strip().lower().replace(" ", "_")
     now_iso = datetime.now(timezone.utc).isoformat()
+    def_enabled = (
+        int(bool(req.default_enabled))
+        if req.default_enabled is not None
+        else int(get_default_enabled(sid))
+    )
     with get_connection() as conn:
         conn.execute(
             """
             INSERT INTO services_registry (
                 service_id, display_name, owner_app, work_dir, start_command, process_match,
                 local_port, health_endpoint, priority_order, schedule_policy,
-                auto_restart, enabled, status, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'STOPPED', ?)
+                auto_restart, enabled, default_enabled, status, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'STOPPED', ?)
             ON CONFLICT(service_id) DO UPDATE SET
                 display_name=excluded.display_name,
                 owner_app=excluded.owner_app,
@@ -490,6 +501,7 @@ def upsert_service(req: ServiceRegisterRequest) -> Dict[str, Any]:
                 schedule_policy=excluded.schedule_policy,
                 auto_restart=excluded.auto_restart,
                 enabled=excluded.enabled,
+                default_enabled=excluded.default_enabled,
                 updated_at=excluded.updated_at
             """,
             (
@@ -505,10 +517,35 @@ def upsert_service(req: ServiceRegisterRequest) -> Dict[str, Any]:
                 req.schedule_policy.strip().upper(),
                 int(req.auto_restart),
                 int(req.enabled),
+                def_enabled,
                 now_iso,
             ),
         )
     return get_service(sid)  # type: ignore
+
+
+def set_service_default_enabled(service_id: str, default_enabled: bool) -> Optional[Dict[str, Any]]:
+    cur = get_service(service_id)
+    if not cur:
+        return None
+    canonical_id = cur["service_id"]
+    now_iso = datetime.now(timezone.utc).isoformat()
+    val = int(bool(default_enabled))
+    with get_connection() as conn:
+        conn.execute(
+            """
+            UPDATE services_registry
+            SET default_enabled = ?, updated_at = ?
+            WHERE service_id = ?
+            """,
+            (val, now_iso, canonical_id),
+        )
+    add_service_log(
+        canonical_id,
+        "INFO",
+        f"Boot default startup policy updated -> {'ON (auto-start on boot)' if val else 'OFF (manual start only)'}",
+    )
+    return get_service(canonical_id)
 
 
 def update_service_runtime(

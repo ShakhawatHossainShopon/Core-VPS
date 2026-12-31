@@ -1,11 +1,14 @@
-# Core-VPS (`v2.2.0`)
+# Core-VPS (`v2.3.0`)
 
 Standalone **Universal Personal VPS Core** for Windows 10/11 64-bit. Decouples laptop hardware/power/lid/RTC/sleep supervision from individual applications so one universal supervisor hosts:
-- `trading_engine` (`C:\mt5-vps`, Priority `1`, Port `5000`, **Default ON**)
-- `ponnostack_agent` (`C:\ponnostack-agent`, Priority `10`, Port `5060`, **Default OFF**)
-- `ponnostack_store_agent` (`C:\ponnostack-store-agent`, Priority `20`, Port `5070`, **Default OFF**)
+- `trading_engine` (`C:\mt5-vps`, Priority `1`, Port `5000`, **Default ON**, configurable)
+- `ponnostack_agent` (`C:\ponnostack-agent`, Priority `10`, Port `5060`, **Default OFF**, configurable)
+- `ponnostack_store_agent` (`C:\ponnostack-store-agent`, Priority `20`, Port `5070`, **Default OFF**, configurable)
 
 ## Changelog
+- **`v2.3.0` (Feature — Configurable Boot Default Toggle + Premium Bento Control Plane UI):**
+  - Persisted `default_enabled` in SQLite (`services_registry.default_enabled` with automatic migration) and added `POST /api/core/services/{service_id}/default-policy` (`{"default_enabled": true|false}`) so each agent's Boot Default (ON/OFF) can be toggled anytime from the dashboard or API without disturbing running processes.
+  - Redesigned `dashboard/index.html` with a Dribbble/Behance-inspired Light Glass Bento aesthetic (`Plus Jakarta Sans` + `JetBrains Mono`), animated circular Battery gauge, live CPU/RAM bars, Wi-Fi signal bars, shimmer skeleton loaders, per-agent Boot Default animated toggle switches with inline spinners, row-level busy shimmer, spring toast notification stack, instant log search & Copy/Focus shortcuts, and frosted-glass modal.
 - **`v2.2.0` (Feature — Per-Agent Default Startup Policy & Manual Start/Stop Control):**
   - Added hardcoded Default Startup Policy (`default_enabled`): `trading_engine` (`mt5-vps`) defaults to `True` (auto-starts on boot/restart), while `ponnostack_agent` and `ponnostack_store_agent` default to `False` (remain `STOPPED` until manually started, and reset to `STOPPED` on next Core-VPS or laptop restart).
   - Exposed `"default_enabled": true|false` on every service object in `GET /api/core/snapshot` (`data.services.services[]`) and returned full enriched service snapshots from `POST /api/core/services/{service_id}/start` and `/stop` (supporting both canonical underscore IDs and hyphenated aliases).

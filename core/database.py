@@ -126,6 +126,7 @@ def init_db() -> None:
                 schedule_policy TEXT NOT NULL DEFAULT 'FOLLOW_VPS_MODE',
                 auto_restart INTEGER NOT NULL DEFAULT 1,
                 enabled INTEGER NOT NULL DEFAULT 1,
+                default_enabled INTEGER NOT NULL DEFAULT 1,
                 status TEXT NOT NULL DEFAULT 'STOPPED',
                 pid INTEGER,
                 last_started_at TEXT,
@@ -134,6 +135,18 @@ def init_db() -> None:
             )
             """
         )
+        svc_cols = {
+            r["name"] for r in conn.execute("PRAGMA table_info(services_registry)").fetchall()
+        }
+        if "default_enabled" not in svc_cols:
+            conn.execute("ALTER TABLE services_registry ADD COLUMN default_enabled INTEGER NOT NULL DEFAULT 1")
+            conn.execute(
+                """
+                UPDATE services_registry
+                SET default_enabled = 0
+                WHERE service_id IN ('ponnostack_agent', 'ponnostack_store_agent')
+                """
+            )
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS service_logs (

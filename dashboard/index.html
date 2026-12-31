@@ -4,318 +4,676 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Core-VPS — Universal Personal VPS Control Plane</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'ui-sans-serif', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
+          },
+          boxShadow: {
+            'bento': '0 1px 2px rgba(15,23,42,0.03), 0 8px 28px -6px rgba(15,23,42,0.055)',
+            'bento-hover': '0 4px 12px rgba(15,23,42,0.05), 0 16px 36px -8px rgba(79,70,229,0.10)',
+            'glass': '0 8px 32px -4px rgba(15,23,42,0.06), inset 0 1px 0 rgba(255,255,255,0.85)',
+            'glow-indigo': '0 8px 24px -4px rgba(79,70,229,0.38)',
+            'glow-emerald': '0 6px 20px -4px rgba(16,185,129,0.35)',
+          }
+        }
+      }
+    };
+  </script>
   <style>
-    body { font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    :root {
+      color-scheme: light;
+    }
+    body {
+      font-family: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+      background-color: #F4F7FB;
+      background-image:
+        radial-gradient(ellipse 80% 50% at 10% -10%, rgba(99, 102, 241, 0.11), transparent 60%),
+        radial-gradient(ellipse 65% 45% at 92% -5%, rgba(16, 185, 129, 0.08), transparent 55%),
+        radial-gradient(ellipse 55% 40% at 50% 105%, rgba(14, 165, 233, 0.06), transparent 60%);
+      background-attachment: fixed;
+    }
+    .mono {
+      font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+
+    /* Glass Bento Cards */
+    .bento-card {
+      background: rgba(255, 255, 255, 0.88);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(226, 232, 240, 0.92);
+      transition: transform 220ms cubic-bezier(.22,1,.36,1), box-shadow 220ms cubic-bezier(.22,1,.36,1), border-color 220ms ease;
+    }
+    .bento-card-lift:hover {
+      transform: translateY(-2px);
+      border-color: rgba(199, 210, 254, 0.95);
+    }
+
+    /* Shimmer Skeleton Loader */
+    @keyframes shimmer {
+      0% { background-position: -200% 0; }
+      100% { background-position: 200% 0; }
+    }
+    .skeleton {
+      background: linear-gradient(90deg, #EEF2F7 25%, #F8FAFC 50%, #EEF2F7 75%);
+      background-size: 200% 100%;
+      animation: shimmer 1.4s ease-in-out infinite;
+      border-radius: 0.5rem;
+    }
+
+    /* Row Busy Shimmer */
+    @keyframes rowPulse {
+      0%, 100% { background-color: rgba(238, 242, 255, 0.55); }
+      50% { background-color: rgba(224, 231, 255, 0.92); }
+    }
+    .row-busy {
+      animation: rowPulse 1.3s ease-in-out infinite;
+    }
+
+    /* Live Radar Pulse */
+    @keyframes radarPing {
+      0% { transform: scale(1); opacity: 0.75; }
+      75%, 100% { transform: scale(2.4); opacity: 0; }
+    }
+    .radar-ring {
+      animation: radarPing 1.9s cubic-bezier(0, 0, 0.2, 1) infinite;
+    }
+
+    /* Toast Spring Animations */
+    @keyframes toastIn {
+      0% { opacity: 0; transform: translateX(28px) scale(0.95); }
+      100% { opacity: 1; transform: translateX(0) scale(1); }
+    }
+    @keyframes toastOut {
+      0% { opacity: 1; transform: translateX(0) scale(1); }
+      100% { opacity: 0; transform: translateX(28px) scale(0.95); }
+    }
+    @keyframes toastBar {
+      0% { width: 100%; }
+      100% { width: 0%; }
+    }
+    .toast-enter { animation: toastIn 280ms cubic-bezier(.22,1,.36,1) forwards; }
+    .toast-leave { animation: toastOut 220ms ease forwards; }
+    .toast-progress { animation: toastBar 4.2s linear forwards; }
+
+    /* Modal Entrance */
+    @keyframes modalIn {
+      0% { opacity: 0; transform: translateY(12px) scale(0.97); }
+      100% { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .modal-panel { animation: modalIn 220ms cubic-bezier(.22,1,.36,1) forwards; }
+
+    /* Smooth Toggle Switch */
+    .policy-switch {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      width: 46px;
+      height: 26px;
+      border-radius: 9999px;
+      padding: 3px;
+      transition: background-color 220ms cubic-bezier(.22,1,.36,1), box-shadow 220ms ease, opacity 180ms ease;
+      cursor: pointer;
+    }
+    .policy-switch:focus-visible {
+      outline: none;
+      box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.28);
+    }
+    .policy-switch[data-checked="true"] {
+      background: linear-gradient(135deg, #10B981 0%, #059669 100%);
+      box-shadow: inset 0 1px 2px rgba(0,0,0,0.08), 0 4px 12px -2px rgba(16,185,129,0.42);
+    }
+    .policy-switch[data-checked="false"] {
+      background: #CBD5E1;
+      box-shadow: inset 0 1px 2px rgba(15,23,42,0.12);
+    }
+    .policy-switch:disabled {
+      cursor: wait;
+      opacity: 0.72;
+    }
+    .policy-thumb {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 20px;
+      height: 20px;
+      border-radius: 9999px;
+      background: #FFFFFF;
+      box-shadow: 0 1px 4px rgba(15,23,42,0.22);
+      transition: transform 240ms cubic-bezier(.34,1.56,.64,1);
+    }
+    .policy-switch[data-checked="true"] .policy-thumb {
+      transform: translateX(20px);
+    }
+    .policy-switch[data-checked="false"] .policy-thumb {
+      transform: translateX(0px);
+    }
+
+    /* Custom Dark Terminal Scrollbar */
+    .terminal-scroll::-webkit-scrollbar { width: 7px; height: 7px; }
+    .terminal-scroll::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.35); }
+    .terminal-scroll::-webkit-scrollbar-thumb { background: rgba(100, 116, 139, 0.45); border-radius: 9999px; }
+    .terminal-scroll::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.7); }
+
+    /* Highlight Flash when jumping to Terminal */
+    @keyframes terminalFlash {
+      0% { box-shadow: 0 0 0 0 rgba(99, 102, 241, 0.55); }
+      40% { box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.35); }
+      100% { box-shadow: 0 0 0 0 rgba(99, 102, 241, 0); }
+    }
+    .terminal-flash { animation: terminalFlash 1.1s ease-out; }
+
+    /* Tactile Button Press */
+    .btn-tactile { transition: transform 140ms cubic-bezier(.22,1,.36,1), background-color 160ms ease, box-shadow 160ms ease, border-color 160ms ease; }
+    .btn-tactile:active:not(:disabled) { transform: scale(0.965); }
+
+    /* Gauge Ring */
+    .gauge-ring { transition: stroke-dashoffset 650ms cubic-bezier(.22,1,.36,1), stroke 300ms ease; }
   </style>
 </head>
-<body class="bg-slate-50 text-slate-900 min-h-screen antialiased">
-  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+<body class="text-slate-900 min-h-screen antialiased selection:bg-indigo-100 selection:text-indigo-900">
 
-    <!-- Top Live Status, Version, LAN URL & Mode Bar -->
-    <header class="bg-white border border-slate-200/90 rounded-2xl shadow-sm p-4 sm:p-5 flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">
-      <div class="flex items-start sm:items-center gap-3.5 min-w-0">
-        <div class="w-11 h-11 rounded-xl bg-indigo-50 border border-indigo-200/80 flex items-center justify-center shrink-0">
-          <span id="status-dot" class="w-3.5 h-3.5 rounded-full bg-emerald-500"></span>
+  <!-- Floating Animated Toast Stack -->
+  <div id="toast-stack" class="fixed top-4 right-4 z-[60] flex flex-col gap-2.5 w-[min(92vw,370px)] pointer-events-none"></div>
+
+  <div class="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-7 space-y-6">
+
+    <!-- Floating Glassmorphic Top Control Bar -->
+    <header class="sticky top-3 z-30 bg-white/85 backdrop-blur-xl border border-slate-200/85 rounded-2xl shadow-glass px-4 sm:px-5 py-3.5 flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">
+      <div class="flex items-center gap-3.5 min-w-0">
+        <!-- Brand Monogram Squircle + Live Beacon -->
+        <div class="relative shrink-0">
+          <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-indigo-600 via-indigo-500 to-violet-600 shadow-glow-indigo flex items-center justify-center text-white">
+            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14M5 12a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v4a2 2 0 01-2 2M5 12a2 2 0 00-2 2v4a2 2 0 002 2h14a2 2 0 002-2v-4a2 2 0 00-2-2m-2-4h.01M17 16h.01" />
+            </svg>
+          </div>
+          <span class="absolute -bottom-0.5 -right-0.5 flex h-3.5 w-3.5">
+            <span id="status-ping" class="radar-ring absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+            <span id="status-dot" class="relative inline-flex rounded-full h-3.5 w-3.5 bg-emerald-500 ring-2 ring-white"></span>
+          </span>
         </div>
+
         <div class="min-w-0">
           <div class="flex flex-wrap items-center gap-2">
-            <h1 class="text-lg sm:text-xl font-bold tracking-tight text-slate-900">Universal Personal VPS Core</h1>
-            <span id="core-version-badge" class="px-2.5 py-0.5 text-xs font-bold rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 mono">v1.0.0</span>
-            <span id="vps-status-badge" class="px-2.5 py-0.5 text-xs font-bold rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">LOADING</span>
-            <span id="lan-url-pill" class="px-2.5 py-0.5 text-[11px] font-semibold rounded-full bg-slate-100 text-slate-700 border border-slate-200 mono truncate">LAN: —</span>
+            <h1 class="text-base sm:text-lg font-extrabold tracking-tight text-slate-900">Core-VPS</h1>
+            <span id="core-version-badge" class="px-2 py-0.5 text-[11px] font-bold rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200/80 mono">v2.3.0</span>
+            <span id="vps-status-badge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 text-[11px] font-bold rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/80">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>LOADING
+            </span>
+            <button type="button" id="lan-url-pill" onclick="copyLanUrl()" title="Click to copy LAN dashboard URL" class="btn-tactile inline-flex items-center gap-1.5 px-2.5 py-0.5 text-[11px] font-medium rounded-full bg-slate-100/90 hover:bg-slate-200/75 text-slate-600 border border-slate-200/80 mono truncate max-w-[260px]">
+              <svg class="w-3 h-3 shrink-0 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+              <span id="lan-url-text" class="truncate">LAN: —</span>
+            </button>
           </div>
-          <p id="status-subtitle" class="text-xs sm:text-sm text-slate-500 mt-1 truncate">Connecting to Core-VPS...</p>
+          <div class="flex items-center gap-2 mt-0.5 text-[11px] sm:text-xs text-slate-500">
+            <span id="status-subtitle" class="truncate">Connecting to Universal Personal VPS Core...</span>
+            <span id="sync-live-indicator" class="hidden sm:inline-flex items-center gap-1 text-[11px] text-slate-400 shrink-0">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+              <span id="sync-ago-label">Live</span>
+            </span>
+          </div>
         </div>
       </div>
 
-      <div class="flex flex-wrap items-center gap-2.5 shrink-0">
-        <div class="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200/80">
-          <button id="btn-mode-scheduled" onclick="setMode('SCHEDULED_10_22', this)" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg transition disabled:opacity-60">
+      <!-- Right Controls -->
+      <div class="flex flex-wrap items-center gap-2 shrink-0">
+        <!-- Segmented Mode Pill -->
+        <div class="inline-flex rounded-xl bg-slate-100/95 p-1 border border-slate-200/80 shadow-inner">
+          <button id="btn-mode-scheduled" onclick="setMode('SCHEDULED_10_22', this)" class="btn-tactile inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg transition disabled:opacity-60">
             Scheduled (10 AM–10 PM)
           </button>
-          <button id="btn-mode-full" onclick="setMode('FULL_24_7', this)" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg transition disabled:opacity-60">
+          <button id="btn-mode-full" onclick="setMode('FULL_24_7', this)" class="btn-tactile inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg transition disabled:opacity-60">
             Full 24/7
           </button>
         </div>
-        <button id="btn-open-register" onclick="openRegisterModal()" class="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition">
-          + Register Agent
+
+        <button id="btn-open-register" onclick="openRegisterModal()" class="btn-tactile inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white shadow-glow-indigo">
+          <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+          <span>Register Agent</span>
         </button>
-        <button id="btn-refresh-all" onclick="refreshAll(true, this)" class="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 transition disabled:opacity-60">
-          Refresh
+
+        <button id="btn-refresh-all" onclick="refreshAll(true, this)" title="Refresh live telemetry" class="btn-tactile inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200/90 shadow-xs disabled:opacity-60">
+          <svg class="w-3.5 h-3.5 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+          <span>Refresh</span>
         </button>
       </div>
     </header>
 
-    <!-- Toast -->
-    <div id="toast" class="hidden rounded-xl px-4 py-3 text-sm font-medium border shadow-sm"></div>
-
-    <!-- Schedule Window & Live Sleep/Wake Countdown Control Bar -->
-    <section class="bg-white border border-slate-200/90 rounded-2xl shadow-sm px-5 py-3.5 space-y-3">
+    <!-- Schedule Window & Live Sleep/Wake Countdown Bento Strip -->
+    <section class="bento-card rounded-2xl shadow-bento px-5 py-3.5 space-y-3">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div class="flex flex-wrap items-center gap-2.5 min-w-0">
-          <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Schedule Control</span>
-          <span id="sched-window-pill" class="px-2.5 py-1 text-xs font-semibold rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 mono">10:00 AM–10:00 PM BDT</span>
-          <span id="sched-countdown-pill" class="px-3 py-1 text-xs font-bold rounded-full bg-amber-50 text-amber-800 border border-amber-200 mono">Calculating countdown...</span>
+          <div class="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+            <svg class="w-3.5 h-3.5 text-indigo-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+            <span>Power Schedule</span>
+          </div>
+          <span id="sched-window-pill" class="px-2.5 py-1 text-xs font-semibold rounded-full bg-indigo-50/90 text-indigo-700 border border-indigo-200/80 mono">10:00 AM–10:00 PM BDT</span>
+          <span id="sched-countdown-pill" class="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-bold rounded-full bg-amber-50 text-amber-800 border border-amber-200/80 mono">
+            <span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>
+            <span>Calculating...</span>
+          </span>
           <span id="sched-target-note" class="text-xs text-slate-500 mono"></span>
         </div>
-        <button type="button" id="btn-toggle-sched-edit" onclick="toggleScheduleEditor()" class="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 transition">
-          Edit Schedule ▾
+
+        <button type="button" id="btn-toggle-sched-edit" onclick="toggleScheduleEditor()" class="btn-tactile inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl border border-slate-200/90 bg-slate-50/80 hover:bg-slate-100 text-slate-700">
+          <svg class="w-3.5 h-3.5 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"/></svg>
+          <span id="sched-edit-label">Edit Schedule</span>
+          <svg id="sched-edit-chevron" class="w-3.5 h-3.5 text-slate-400 transition-transform duration-200" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
         </button>
       </div>
 
-      <div id="sched-editor-panel" class="hidden pt-3 border-t border-slate-100 flex flex-col lg:flex-row lg:items-end justify-between gap-3">
+      <!-- Collapsible Custom AM/PM Schedule Drawer -->
+      <div id="sched-editor-panel" class="hidden pt-3.5 border-t border-slate-100 flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div class="flex flex-wrap items-end gap-4">
           <div>
-            <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Start / Wake Time (BDT)</label>
-            <div class="inline-flex items-center gap-1.5">
-              <select id="sched-start-hr" class="border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-semibold mono bg-white text-slate-800">
+            <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Wake / Start Time (BDT)</label>
+            <div class="inline-flex items-center gap-1.5 bg-slate-50 p-1 rounded-xl border border-slate-200/80">
+              <select id="sched-start-hr" class="rounded-lg px-2 py-1 text-xs font-semibold mono bg-white border border-slate-200/80 text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/30">
                 <option value="1">01</option><option value="2">02</option><option value="3">03</option><option value="4">04</option>
                 <option value="5">05</option><option value="6">06</option><option value="7">07</option><option value="8">08</option>
                 <option value="9">09</option><option value="10" selected>10</option><option value="11">11</option><option value="12">12</option>
               </select>
               <span class="font-bold text-slate-400">:</span>
-              <select id="sched-start-min" class="border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-semibold mono bg-white text-slate-800">
+              <select id="sched-start-min" class="rounded-lg px-2 py-1 text-xs font-semibold mono bg-white border border-slate-200/80 text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/30">
                 <option value="00" selected>00</option><option value="15">15</option><option value="30">30</option><option value="45">45</option>
               </select>
-              <select id="sched-start-ap" class="border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-bold mono bg-slate-50 text-slate-800">
+              <select id="sched-start-ap" class="rounded-lg px-2 py-1 text-xs font-bold mono bg-indigo-50 border border-indigo-200/70 text-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/30">
                 <option value="AM" selected>AM</option><option value="PM">PM</option>
               </select>
             </div>
           </div>
 
           <div>
-            <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">End / Sleep Time (BDT)</label>
-            <div class="inline-flex items-center gap-1.5">
-              <select id="sched-end-hr" class="border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-semibold mono bg-white text-slate-800">
+            <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Sleep / End Time (BDT)</label>
+            <div class="inline-flex items-center gap-1.5 bg-slate-50 p-1 rounded-xl border border-slate-200/80">
+              <select id="sched-end-hr" class="rounded-lg px-2 py-1 text-xs font-semibold mono bg-white border border-slate-200/80 text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/30">
                 <option value="1">01</option><option value="2">02</option><option value="3">03</option><option value="4">04</option>
                 <option value="5">05</option><option value="6">06</option><option value="7">07</option><option value="8">08</option>
                 <option value="9">09</option><option value="10" selected>10</option><option value="11">11</option><option value="12">12</option>
               </select>
               <span class="font-bold text-slate-400">:</span>
-              <select id="sched-end-min" class="border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-semibold mono bg-white text-slate-800">
+              <select id="sched-end-min" class="rounded-lg px-2 py-1 text-xs font-semibold mono bg-white border border-slate-200/80 text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/30">
                 <option value="00" selected>00</option><option value="15">15</option><option value="30">30</option><option value="45">45</option>
               </select>
-              <select id="sched-end-ap" class="border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-bold mono bg-slate-50 text-slate-800">
+              <select id="sched-end-ap" class="rounded-lg px-2 py-1 text-xs font-bold mono bg-indigo-50 border border-indigo-200/70 text-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/30">
                 <option value="AM">AM</option><option value="PM" selected>PM</option>
               </select>
             </div>
           </div>
 
-          <div class="flex flex-wrap items-center gap-1.5 pb-0.5">
-            <span class="text-[11px] text-slate-400 font-semibold mr-0.5">Presets:</span>
-            <button type="button" onclick="applySchedulePreset('10:00 AM','10:00 PM')" class="px-2 py-1 text-[11px] font-semibold rounded-md border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700">10 AM–10 PM</button>
-            <button type="button" onclick="applySchedulePreset('12:00 PM','12:00 AM')" class="px-2 py-1 text-[11px] font-semibold rounded-md border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700">12 PM–12 AM</button>
-            <button type="button" onclick="applySchedulePreset('9:00 AM','11:00 PM')" class="px-2 py-1 text-[11px] font-semibold rounded-md border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700">9 AM–11 PM</button>
+          <div class="flex flex-wrap items-center gap-1.5 pb-1">
+            <span class="text-[11px] text-slate-400 font-semibold mr-0.5">Quick Presets:</span>
+            <button type="button" onclick="applySchedulePreset('10:00 AM','10:00 PM')" class="btn-tactile px-2.5 py-1 text-[11px] font-semibold rounded-lg border border-slate-200 bg-white hover:bg-indigo-50 hover:border-indigo-200 hover:text-indigo-700 text-slate-600">10 AM–10 PM</button>
+            <button type="button" onclick="applySchedulePreset('12:00 PM','12:00 AM')" class="btn-tactile px-2.5 py-1 text-[11px] font-semibold rounded-lg border border-slate-200 bg-white hover:bg-indigo-50 hover:border-indigo-200 hover:text-indigo-700 text-slate-600">12 PM–12 AM</button>
+            <button type="button" onclick="applySchedulePreset('9:00 AM','11:00 PM')" class="btn-tactile px-2.5 py-1 text-[11px] font-semibold rounded-lg border border-slate-200 bg-white hover:bg-indigo-50 hover:border-indigo-200 hover:text-indigo-700 text-slate-600">9 AM–11 PM</button>
           </div>
         </div>
 
-        <div class="flex items-center gap-2 shrink-0">
-          <button type="button" id="btn-save-schedule" onclick="saveSchedule(this)" class="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition disabled:opacity-60">
-            Save Schedule
-          </button>
-        </div>
+        <button type="button" id="btn-save-schedule" onclick="saveSchedule(this)" class="btn-tactile inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white shadow-glow-indigo disabled:opacity-60 shrink-0">
+          <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
+          <span>Save Schedule</span>
+        </button>
       </div>
     </section>
 
-    <!-- Hardware & Power Health KPI Grid -->
+    <!-- 4-Card Bento Hardware Telemetry Grid -->
     <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-      <div class="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-sm">
-        <div class="flex items-center justify-between">
+
+      <!-- Card 1: Power & Battery with Circular SVG Gauge -->
+      <div class="bento-card bento-card-lift rounded-2xl p-4 sm:p-5 shadow-bento hover:shadow-bento-hover flex flex-col justify-between">
+        <div class="flex items-center justify-between gap-2">
           <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Power &amp; Battery</span>
-          <span id="ac-badge" class="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-slate-100 text-slate-700">--</span>
+          <span id="ac-badge" class="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-slate-100 text-slate-600">Checking</span>
         </div>
-        <div class="mt-2 flex items-baseline gap-2">
-          <span id="battery-pct" class="text-2xl font-extrabold text-slate-900">--%</span>
-          <span id="watts-est" class="text-xs font-mono text-slate-500">~-- W</span>
+
+        <div class="my-3 flex items-center gap-3.5">
+          <div class="relative w-14 h-14 shrink-0">
+            <svg class="w-14 h-14 -rotate-90" viewBox="0 0 44 44">
+              <circle cx="22" cy="22" r="18" fill="none" stroke="#E2E8F0" stroke-width="4" />
+              <circle id="battery-ring" class="gauge-ring" cx="22" cy="22" r="18" fill="none" stroke="#10B981" stroke-width="4" stroke-linecap="round" stroke-dasharray="113.1" stroke-dashoffset="113.1" />
+            </svg>
+            <div class="absolute inset-0 flex items-center justify-center">
+              <svg id="battery-icon" class="w-4 h-4 text-emerald-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+            </div>
+          </div>
+          <div class="min-w-0">
+            <div class="flex items-baseline gap-1.5">
+              <span id="battery-pct" class="text-2xl font-extrabold tracking-tight text-slate-900 tabular-nums"><span class="inline-block w-12 h-6 skeleton align-middle"></span></span>
+            </div>
+            <span id="watts-est" class="inline-block mt-0.5 text-[11px] font-medium mono text-slate-500">~-- W draw</span>
+          </div>
         </div>
-        <div class="mt-3 pt-2.5 border-t border-slate-100 text-xs text-slate-600 space-y-1.5">
-          <div class="flex justify-between"><span>Conservation Lock</span><span id="conservation-val" class="font-semibold text-slate-900">--</span></div>
-          <div class="flex justify-between"><span>Battery Health</span><span id="battery-health" class="font-semibold text-slate-900">--</span></div>
+
+        <div class="pt-3 border-t border-slate-100 text-xs text-slate-600 space-y-1.5">
+          <div class="flex items-center justify-between">
+            <span class="text-slate-500">Conservation Lock</span>
+            <span id="conservation-val" class="font-semibold text-slate-900">--</span>
+          </div>
+          <div class="flex items-center justify-between">
+            <span class="text-slate-500">Battery Health</span>
+            <span id="battery-health" class="font-semibold mono text-slate-900">--</span>
+          </div>
         </div>
       </div>
 
-      <div class="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-sm">
-        <div class="flex items-center justify-between">
-          <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">CPU, RAM &amp; Thermal</span>
-          <span id="temp-badge" class="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-slate-100 text-slate-700">--°C</span>
+      <!-- Card 2: CPU, RAM & Thermal with Live Bars -->
+      <div class="bento-card bento-card-lift rounded-2xl p-4 sm:p-5 shadow-bento hover:shadow-bento-hover flex flex-col justify-between">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Compute &amp; Thermal</span>
+          <span id="temp-badge" class="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-slate-100 text-slate-600 mono">--°C</span>
         </div>
-        <div class="mt-2 flex items-baseline gap-2">
-          <span id="cpu-pct" class="text-2xl font-extrabold text-slate-900">--%</span>
-          <span class="text-xs text-slate-500">CPU Load</span>
+
+        <div class="my-3 space-y-2.5">
+          <div>
+            <div class="flex items-baseline justify-between mb-1">
+              <span class="text-xs font-medium text-slate-500">CPU Load</span>
+              <span id="cpu-pct" class="text-lg font-extrabold text-slate-900 mono"><span class="inline-block w-10 h-5 skeleton align-middle"></span></span>
+            </div>
+            <div class="h-2 rounded-full bg-slate-100 overflow-hidden">
+              <div id="cpu-bar" class="h-full rounded-full bg-gradient-to-r from-indigo-500 to-violet-500 transition-all duration-500" style="width: 0%"></div>
+            </div>
+          </div>
+
+          <div>
+            <div class="flex items-center justify-between text-xs mb-1">
+              <span class="text-slate-500">RAM</span>
+              <span id="ram-val" class="font-semibold mono text-slate-800 text-[11px]">--</span>
+            </div>
+            <div class="h-1.5 rounded-full bg-slate-100 overflow-hidden">
+              <div id="ram-bar" class="h-full rounded-full bg-gradient-to-r from-sky-500 to-indigo-500 transition-all duration-500" style="width: 0%"></div>
+            </div>
+          </div>
         </div>
-        <div class="mt-3 pt-2.5 border-t border-slate-100 text-xs text-slate-600 space-y-1.5">
-          <div class="flex justify-between"><span>RAM Used</span><span id="ram-val" class="font-semibold text-slate-900">--</span></div>
-          <div class="flex justify-between"><span>Disk C: Free</span><span id="disk-val" class="font-semibold text-slate-900">--</span></div>
+
+        <div class="pt-3 border-t border-slate-100 text-xs flex items-center justify-between">
+          <span class="text-slate-500">Disk C: Free</span>
+          <span id="disk-val" class="font-semibold mono text-slate-900">--</span>
         </div>
       </div>
 
-      <div class="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-sm">
-        <div class="flex items-center justify-between">
+      <!-- Card 3: Network & Hardware Lid -->
+      <div class="bento-card bento-card-lift rounded-2xl p-4 sm:p-5 shadow-bento hover:shadow-bento-hover flex flex-col justify-between">
+        <div class="flex items-center justify-between gap-2">
           <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Network &amp; Lid</span>
-          <span id="lid-badge" class="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-slate-100 text-slate-700">--</span>
+          <span id="lid-badge" class="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-slate-100 text-slate-600">Lid: --</span>
         </div>
-        <div class="mt-2 flex items-baseline gap-2">
-          <span id="wifi-ssid" class="text-lg font-extrabold text-slate-900 truncate">--</span>
+
+        <div class="my-3 flex items-center gap-3">
+          <div class="w-11 h-11 rounded-xl bg-sky-50 border border-sky-100 flex items-end justify-center gap-[3px] pb-2.5 shrink-0" id="wifi-bars" aria-hidden="true">
+            <span class="w-1 h-2 rounded-full bg-slate-300 transition-colors"></span>
+            <span class="w-1 h-3 rounded-full bg-slate-300 transition-colors"></span>
+            <span class="w-1 h-4 rounded-full bg-slate-300 transition-colors"></span>
+            <span class="w-1 h-5 rounded-full bg-slate-300 transition-colors"></span>
+          </div>
+          <div class="min-w-0">
+            <div id="wifi-ssid" class="text-base font-extrabold text-slate-900 truncate"><span class="inline-block w-24 h-5 skeleton align-middle"></span></div>
+            <div class="text-[11px] text-slate-500 mt-0.5">Active Wireless Link</div>
+          </div>
         </div>
-        <div class="mt-3 pt-2.5 border-t border-slate-100 text-xs text-slate-600 space-y-1.5">
-          <div class="flex justify-between"><span>Wi-Fi Signal</span><span id="wifi-sig" class="font-semibold text-slate-900">--</span></div>
-          <div class="flex justify-between"><span>TCP Latency</span><span id="net-lat" class="font-semibold text-slate-900">--</span></div>
+
+        <div class="pt-3 border-t border-slate-100 text-xs text-slate-600 space-y-1.5">
+          <div class="flex items-center justify-between">
+            <span class="text-slate-500">Wi-Fi Signal</span>
+            <span id="wifi-sig" class="font-semibold mono text-slate-900">--</span>
+          </div>
+          <div class="flex items-center justify-between">
+            <span class="text-slate-500">TCP Latency</span>
+            <span id="net-lat" class="font-semibold mono text-slate-900">--</span>
+          </div>
         </div>
       </div>
 
-      <div class="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-sm">
-        <div class="flex items-center justify-between">
+      <!-- Card 4: Sentinel & Uptime -->
+      <div class="bento-card bento-card-lift rounded-2xl p-4 sm:p-5 shadow-bento hover:shadow-bento-hover flex flex-col justify-between">
+        <div class="flex items-center justify-between gap-2">
           <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Sentinel &amp; Uptime</span>
-          <span id="agents-count-badge" class="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-indigo-50 text-indigo-700">0 / 0</span>
+          <span id="agents-count-badge" class="px-2 py-0.5 text-[11px] font-bold rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200/70 mono">0 / 0</span>
         </div>
-        <div class="mt-2 flex items-baseline gap-2">
-          <span id="sentinel-uptime" class="text-2xl font-extrabold text-slate-900">--</span>
+
+        <div class="my-3">
+          <div class="text-[11px] font-medium text-slate-500">Sentinel Active</div>
+          <div id="sentinel-uptime" class="text-2xl font-extrabold tracking-tight text-slate-900 mono mt-0.5"><span class="inline-block w-24 h-6 skeleton align-middle"></span></div>
         </div>
-        <div class="mt-3 pt-2.5 border-t border-slate-100 text-xs text-slate-600 space-y-1.5">
-          <div class="flex justify-between"><span>Continuous VPS</span><span id="continuous-uptime" class="font-semibold text-slate-900">--</span></div>
-          <div class="flex justify-between"><span>Windows Uptime</span><span id="win-uptime" class="font-semibold text-slate-900">--</span></div>
+
+        <div class="pt-3 border-t border-slate-100 text-xs text-slate-600 space-y-1.5">
+          <div class="flex items-center justify-between">
+            <span class="text-slate-500">Continuous VPS</span>
+            <span id="continuous-uptime" class="font-semibold mono text-slate-900">--</span>
+          </div>
+          <div class="flex items-center justify-between">
+            <span class="text-slate-500">Windows OS</span>
+            <span id="win-uptime" class="font-semibold mono text-slate-900">--</span>
+          </div>
         </div>
       </div>
     </section>
 
-    <!-- Registered Agents & Services Table -->
-    <section class="bg-white border border-slate-200/90 rounded-2xl shadow-sm overflow-hidden">
-      <div class="px-5 py-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+    <!-- Registered Agents & Services Hero Bento Card -->
+    <section class="bento-card rounded-3xl shadow-bento overflow-hidden">
+      <div class="px-5 sm:px-6 py-4 sm:py-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-          <h2 class="text-base font-bold text-slate-900">Registered Agents &amp; Services</h2>
-          <p class="text-xs text-slate-500">Ordered priority startup, live version probing, health checks &amp; reverse-priority shutdown</p>
-        </div>
-        <div class="flex flex-wrap items-center gap-2 self-start sm:self-auto">
-          <div id="services-summary-pill" class="text-xs font-semibold text-slate-600 bg-slate-100 px-3 py-1 rounded-full">
-            Loading services...
+          <div class="flex items-center gap-2.5">
+            <h2 class="text-base sm:text-lg font-extrabold tracking-tight text-slate-900">Managed Agents &amp; Services</h2>
+            <span id="services-summary-pill" class="px-2.5 py-0.5 text-[11px] font-semibold rounded-full bg-slate-100 text-slate-600 border border-slate-200/70">
+              Loading...
+            </span>
           </div>
-          <button type="button" onclick="controlService('all','pull_restart', this)" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-semibold rounded-lg bg-sky-600 hover:bg-sky-700 text-white shadow-sm transition disabled:opacity-60">
-            Pull &amp; Restart All
+          <p class="text-xs text-slate-500 mt-0.5">Toggle each agent’s <strong class="font-semibold text-slate-700">Boot Default (ON/OFF)</strong> independently from live runtime Start/Stop controls</p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <button type="button" onclick="controlService('all','pull_restart', this)" class="btn-tactile inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-xl bg-sky-600 hover:bg-sky-700 text-white shadow-sm disabled:opacity-60">
+            <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+            <span>Pull &amp; Restart All</span>
           </button>
         </div>
       </div>
+
       <div class="overflow-x-auto">
         <table class="w-full text-left text-xs">
-          <thead class="bg-slate-50 border-b border-slate-200/80 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+          <thead class="bg-slate-50/85 border-b border-slate-200/70 text-[10px] font-bold uppercase tracking-wider text-slate-400">
             <tr>
-              <th class="py-3 px-4">Priority / Agent</th>
-              <th class="py-3 px-3">Version</th>
-              <th class="py-3 px-3">Status</th>
-              <th class="py-3 px-3">Port / PID</th>
-              <th class="py-3 px-3">RAM / Uptime</th>
-              <th class="py-3 px-3">Health</th>
-              <th class="py-3 px-4 text-right">Controls</th>
+              <th class="py-3.5 px-5">Priority / Agent</th>
+              <th class="py-3.5 px-3">Boot Default</th>
+              <th class="py-3.5 px-3">Version</th>
+              <th class="py-3.5 px-3">Runtime</th>
+              <th class="py-3.5 px-3">Port / PID</th>
+              <th class="py-3.5 px-3">Resources</th>
+              <th class="py-3.5 px-3">Health</th>
+              <th class="py-3.5 px-5 text-right">Actions</th>
             </tr>
           </thead>
-          <tbody id="services-tbody" class="divide-y divide-slate-100 text-slate-700">
-            <tr><td colspan="7" class="p-6 text-center text-slate-400">Loading registered services...</td></tr>
+          <tbody id="services-tbody" class="divide-y divide-slate-100/90 text-slate-700">
+            <!-- Initial Shimmer Skeleton Rows -->
+            <tr>
+              <td class="py-4 px-5"><div class="h-4 w-44 skeleton mb-1.5"></div><div class="h-3 w-32 skeleton"></div></td>
+              <td class="py-4 px-3"><div class="h-6 w-20 skeleton rounded-full"></div></td>
+              <td class="py-4 px-3"><div class="h-5 w-14 skeleton rounded-full"></div></td>
+              <td class="py-4 px-3"><div class="h-5 w-16 skeleton rounded-full"></div></td>
+              <td class="py-4 px-3"><div class="h-4 w-16 skeleton mb-1"></div><div class="h-3 w-12 skeleton"></div></td>
+              <td class="py-4 px-3"><div class="h-4 w-14 skeleton mb-1"></div><div class="h-3 w-12 skeleton"></div></td>
+              <td class="py-4 px-3"><div class="h-5 w-10 skeleton rounded-full"></div></td>
+              <td class="py-4 px-5 text-right"><div class="h-7 w-40 skeleton ml-auto rounded-lg"></div></td>
+            </tr>
+            <tr>
+              <td class="py-4 px-5"><div class="h-4 w-40 skeleton mb-1.5"></div><div class="h-3 w-28 skeleton"></div></td>
+              <td class="py-4 px-3"><div class="h-6 w-20 skeleton rounded-full"></div></td>
+              <td class="py-4 px-3"><div class="h-5 w-14 skeleton rounded-full"></div></td>
+              <td class="py-4 px-3"><div class="h-5 w-16 skeleton rounded-full"></div></td>
+              <td class="py-4 px-3"><div class="h-4 w-16 skeleton mb-1"></div><div class="h-3 w-12 skeleton"></div></td>
+              <td class="py-4 px-3"><div class="h-4 w-14 skeleton mb-1"></div><div class="h-3 w-12 skeleton"></div></td>
+              <td class="py-4 px-3"><div class="h-5 w-10 skeleton rounded-full"></div></td>
+              <td class="py-4 px-5 text-right"><div class="h-7 w-36 skeleton ml-auto rounded-lg"></div></td>
+            </tr>
           </tbody>
         </table>
       </div>
     </section>
 
-    <!-- Centralized Logs + Downtime Logs -->
+    <!-- Centralized Terminal + Downtime Timeline Bento Row -->
     <section class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-      <div class="lg:col-span-2 bg-white border border-slate-200/90 rounded-2xl shadow-sm flex flex-col overflow-hidden">
-        <div class="px-5 py-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <div>
-            <h2 class="text-base font-bold text-slate-900">Centralized Live Log Viewer</h2>
-            <p class="text-xs text-slate-500">Core Sentinel + registered service stdout/stderr</p>
+      <!-- Live Log Terminal -->
+      <div id="terminal-card" class="lg:col-span-2 bento-card rounded-3xl shadow-bento flex flex-col overflow-hidden">
+        <div class="px-5 py-4 border-b border-slate-100 flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <div class="flex items-center gap-1.5" aria-hidden="true">
+              <span class="w-2.5 h-2.5 rounded-full bg-rose-400/90"></span>
+              <span class="w-2.5 h-2.5 rounded-full bg-amber-400/90"></span>
+              <span class="w-2.5 h-2.5 rounded-full bg-emerald-400/90"></span>
+            </div>
+            <div>
+              <h2 class="text-sm sm:text-base font-extrabold text-slate-900">Live Telemetry Terminal</h2>
+              <p class="text-[11px] text-slate-500">Core Sentinel + managed agent stdout/stderr &amp; git output</p>
+            </div>
           </div>
+
           <div class="flex flex-wrap items-center gap-2">
-            <select id="log-source-filter" onchange="loadLogs(true)" class="text-xs border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white text-slate-700">
+            <div class="relative">
+              <svg class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+              <input id="log-search-input" type="text" oninput="renderCachedLogs()" placeholder="Filter logs..." class="w-32 sm:w-40 text-xs pl-8 pr-2.5 py-1.5 rounded-xl border border-slate-200/90 bg-slate-50/70 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/25 text-slate-700 placeholder:text-slate-400 transition" />
+            </div>
+
+            <select id="log-source-filter" onchange="loadLogs(true)" class="text-xs font-medium border border-slate-200/90 rounded-xl px-2.5 py-1.5 bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/25">
               <option value="all">All Sources</option>
               <option value="core">Core Only</option>
             </select>
-            <div class="inline-flex rounded-lg bg-slate-100 p-0.5 border border-slate-200/80" id="log-level-pills">
-              <button type="button" onclick="setLogLevel('all', this)" class="log-lvl-pill px-2.5 py-1 text-[11px] font-semibold rounded-md bg-white text-indigo-700 shadow-xs">ALL</button>
-              <button type="button" onclick="setLogLevel('INFO', this)" class="log-lvl-pill px-2.5 py-1 text-[11px] font-semibold rounded-md text-slate-600">INFO</button>
-              <button type="button" onclick="setLogLevel('WARN', this)" class="log-lvl-pill px-2.5 py-1 text-[11px] font-semibold rounded-md text-slate-600">WARN</button>
-              <button type="button" onclick="setLogLevel('ERROR', this)" class="log-lvl-pill px-2.5 py-1 text-[11px] font-semibold rounded-md text-slate-600">ERROR</button>
+
+            <div class="inline-flex rounded-xl bg-slate-100/90 p-0.5 border border-slate-200/70" id="log-level-pills">
+              <button type="button" onclick="setLogLevel('all', this)" class="log-lvl-pill px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-white text-indigo-700 shadow-xs transition">ALL</button>
+              <button type="button" onclick="setLogLevel('INFO', this)" class="log-lvl-pill px-2.5 py-1 text-[11px] font-semibold rounded-lg text-slate-500 hover:text-slate-800 transition">INFO</button>
+              <button type="button" onclick="setLogLevel('WARN', this)" class="log-lvl-pill px-2.5 py-1 text-[11px] font-semibold rounded-lg text-slate-500 hover:text-slate-800 transition">WARN</button>
+              <button type="button" onclick="setLogLevel('ERROR', this)" class="log-lvl-pill px-2.5 py-1 text-[11px] font-semibold rounded-lg text-slate-500 hover:text-slate-800 transition">ERROR</button>
             </div>
-            <button id="btn-refresh-logs" onclick="loadLogs(true, this)" class="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 transition disabled:opacity-60">
-              Read Logs
+
+            <button type="button" onclick="copyVisibleLogs(this)" title="Copy visible logs" class="btn-tactile inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold rounded-xl border border-slate-200/90 bg-white hover:bg-slate-50 text-slate-600">
+              <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+              <span>Copy</span>
+            </button>
+
+            <button id="btn-refresh-logs" onclick="loadLogs(true, this)" class="btn-tactile inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold rounded-xl border border-slate-200/90 bg-white hover:bg-slate-50 text-slate-700 disabled:opacity-60">
+              <svg class="w-3.5 h-3.5 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+              <span>Reload</span>
             </button>
           </div>
         </div>
-        <div id="logs-container" class="p-4 bg-slate-900 text-slate-100 mono text-xs h-80 overflow-y-auto space-y-1.5">
-          <div class="text-slate-400">Loading logs...</div>
+
+        <div id="logs-container" class="terminal-scroll p-4 bg-[#0B1120] text-slate-200 mono text-[11.5px] leading-relaxed h-[340px] overflow-y-auto space-y-1.5">
+          <div class="flex items-center gap-2 text-slate-400">
+            <svg class="animate-spin h-3.5 w-3.5 text-indigo-400" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path></svg>
+            <span>Streaming Core-VPS logs...</span>
+          </div>
         </div>
       </div>
 
-      <div class="bg-white border border-slate-200/90 rounded-2xl shadow-sm flex flex-col overflow-hidden">
-        <div class="px-5 py-4 border-b border-slate-100">
-          <h2 class="text-base font-bold text-slate-900">Downtime &amp; Sleep Events</h2>
-          <p class="text-xs text-slate-500">Recent power-cut, night-sleep &amp; recovery logs</p>
+      <!-- Downtime & Power Timeline -->
+      <div class="bento-card rounded-3xl shadow-bento flex flex-col overflow-hidden">
+        <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+          <div>
+            <h2 class="text-sm sm:text-base font-extrabold text-slate-900">Power &amp; Sleep Timeline</h2>
+            <p class="text-[11px] text-slate-500">Outages, night-sleep &amp; recovery audit</p>
+          </div>
+          <span id="downtime-count-pill" class="px-2 py-0.5 text-[11px] font-bold rounded-full bg-slate-100 text-slate-600 mono">0</span>
         </div>
-        <div id="downtime-list" class="divide-y divide-slate-100 max-h-80 overflow-y-auto">
-          <div class="p-4 text-xs text-slate-500">Loading downtime history...</div>
+        <div id="downtime-list" class="p-4 space-y-3 max-h-[340px] overflow-y-auto">
+          <div class="h-12 w-full skeleton"></div>
+          <div class="h-12 w-full skeleton"></div>
         </div>
       </div>
     </section>
   </div>
 
-  <!-- Register New Agent Modal -->
-  <div id="register-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
-    <div class="bg-white border border-slate-200 rounded-2xl shadow-xl max-w-lg w-full p-5 space-y-4">
-      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-        <h3 class="text-base font-bold text-slate-900">Register New Agent / Service</h3>
-        <button onclick="closeRegisterModal()" class="text-slate-400 hover:text-slate-700 text-sm font-semibold">Close</button>
+  <!-- Register New Agent Frosted Modal -->
+  <div id="register-modal" onclick="if(event.target===this) closeRegisterModal()" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="modal-panel bg-white border border-slate-200/90 rounded-3xl shadow-2xl max-w-lg w-full p-6 space-y-5">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3.5">
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-xl bg-indigo-50 border border-indigo-200/80 flex items-center justify-center text-indigo-600">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+          </div>
+          <div>
+            <h3 class="text-base font-extrabold text-slate-900">Register New Agent</h3>
+            <p class="text-[11px] text-slate-500">Attach a local Python/Node service to Core-VPS</p>
+          </div>
+        </div>
+        <button type="button" onclick="closeRegisterModal()" class="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition">
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
       </div>
-      <form id="register-form" onsubmit="submitRegister(event)" class="space-y-3 text-xs">
+
+      <form id="register-form" onsubmit="submitRegister(event)" class="space-y-3.5 text-xs">
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label class="block font-semibold text-slate-700 mb-1">Service ID</label>
-            <input name="service_id" required placeholder="e.g. ponnostack_worker" class="w-full border border-slate-300 rounded-lg px-2.5 py-2" />
+            <input name="service_id" required placeholder="e.g. ponnostack_worker" class="w-full border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500/25 focus:border-indigo-400 transition" />
           </div>
           <div>
             <label class="block font-semibold text-slate-700 mb-1">Display Name</label>
-            <input name="display_name" required placeholder="e.g. PonnoStack Worker" class="w-full border border-slate-300 rounded-lg px-2.5 py-2" />
+            <input name="display_name" required placeholder="e.g. PonnoStack Worker" class="w-full border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500/25 focus:border-indigo-400 transition" />
           </div>
           <div>
             <label class="block font-semibold text-slate-700 mb-1">Owner App</label>
-            <input name="owner_app" value="ponnostack" required class="w-full border border-slate-300 rounded-lg px-2.5 py-2" />
+            <input name="owner_app" value="ponnostack" required class="w-full border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500/25 focus:border-indigo-400 transition" />
           </div>
           <div>
             <label class="block font-semibold text-slate-700 mb-1">Priority Order</label>
-            <input name="priority_order" type="number" value="15" min="1" max="999" required class="w-full border border-slate-300 rounded-lg px-2.5 py-2" />
+            <input name="priority_order" type="number" value="15" min="1" max="999" required class="w-full border border-slate-200 rounded-xl px-3 py-2 mono focus:outline-none focus:ring-2 focus:ring-indigo-500/25 focus:border-indigo-400 transition" />
           </div>
         </div>
+
         <div>
           <label class="block font-semibold text-slate-700 mb-1">Working Directory</label>
-          <input name="work_dir" required placeholder="C:\ponnostack-agent" class="w-full border border-slate-300 rounded-lg px-2.5 py-2 mono" />
+          <input name="work_dir" required placeholder="C:\ponnostack-agent" class="w-full border border-slate-200 rounded-xl px-3 py-2 mono focus:outline-none focus:ring-2 focus:ring-indigo-500/25 focus:border-indigo-400 transition" />
         </div>
         <div>
           <label class="block font-semibold text-slate-700 mb-1">Start Command</label>
-          <input name="start_command" required placeholder="C:\ponnostack-agent\venv\Scripts\python.exe main.py" class="w-full border border-slate-300 rounded-lg px-2.5 py-2 mono" />
+          <input name="start_command" required placeholder="C:\ponnostack-agent\venv\Scripts\python.exe main.py" class="w-full border border-slate-200 rounded-xl px-3 py-2 mono focus:outline-none focus:ring-2 focus:ring-indigo-500/25 focus:border-indigo-400 transition" />
         </div>
+
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label class="block font-semibold text-slate-700 mb-1">Process Match (optional)</label>
-            <input name="process_match" placeholder="main.py|ponnostack" class="w-full border border-slate-300 rounded-lg px-2.5 py-2 mono" />
+            <input name="process_match" placeholder="main.py|ponnostack" class="w-full border border-slate-200 rounded-xl px-3 py-2 mono focus:outline-none focus:ring-2 focus:ring-indigo-500/25 focus:border-indigo-400 transition" />
           </div>
           <div>
             <label class="block font-semibold text-slate-700 mb-1">Local Port (0 if none)</label>
-            <input name="local_port" type="number" value="0" min="0" class="w-full border border-slate-300 rounded-lg px-2.5 py-2" />
+            <input name="local_port" type="number" value="0" min="0" class="w-full border border-slate-200 rounded-xl px-3 py-2 mono focus:outline-none focus:ring-2 focus:ring-indigo-500/25 focus:border-indigo-400 transition" />
           </div>
         </div>
+
         <div>
           <label class="block font-semibold text-slate-700 mb-1">Health Endpoint (optional)</label>
-          <input name="health_endpoint" placeholder="http://127.0.0.1:5060/health" class="w-full border border-slate-300 rounded-lg px-2.5 py-2 mono" />
+          <input name="health_endpoint" placeholder="http://127.0.0.1:5060/health" class="w-full border border-slate-200 rounded-xl px-3 py-2 mono focus:outline-none focus:ring-2 focus:ring-indigo-500/25 focus:border-indigo-400 transition" />
         </div>
-        <div class="flex flex-wrap items-center gap-4 pt-1">
-          <label class="inline-flex items-center gap-1.5 font-medium text-slate-700">
-            <input type="checkbox" name="auto_restart" checked class="rounded border-slate-300" /> Auto-Restart
+
+        <div class="flex flex-wrap items-center gap-4 pt-1 bg-slate-50/90 rounded-xl p-3 border border-slate-100">
+          <label class="inline-flex items-center gap-2 font-semibold text-slate-700 cursor-pointer">
+            <input type="checkbox" name="default_enabled" class="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+            <span>Auto-Start on Boot (Default ON)</span>
           </label>
-          <label class="inline-flex items-center gap-1.5 font-medium text-slate-700">
-            <input type="checkbox" name="enabled" checked class="rounded border-slate-300" /> Enabled
+          <label class="inline-flex items-center gap-2 font-medium text-slate-600 cursor-pointer">
+            <input type="checkbox" name="auto_restart" checked class="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+            <span>Watchdog Auto-Restart</span>
+          </label>
+          <label class="inline-flex items-center gap-2 font-medium text-slate-600 cursor-pointer">
+            <input type="checkbox" name="enabled" class="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+            <span>Start Now</span>
           </label>
         </div>
+
         <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
-          <button type="button" onclick="closeRegisterModal()" class="px-3 py-2 rounded-xl border border-slate-200 text-slate-700 font-semibold">Cancel</button>
-          <button id="btn-submit-register" type="submit" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold disabled:opacity-60">Save Agent</button>
+          <button type="button" onclick="closeRegisterModal()" class="btn-tactile px-4 py-2 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 font-semibold">Cancel</button>
+          <button id="btn-submit-register" type="submit" class="btn-tactile inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white font-semibold shadow-glow-indigo disabled:opacity-60">Save Agent</button>
         </div>
       </form>
     </div>
@@ -323,7 +681,20 @@
 
   <script>
     const SPINNER_SVG = '<svg class="animate-spin h-3.5 w-3.5 shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path></svg>';
+    const TINY_SPINNER_SVG = '<svg class="animate-spin h-3 w-3 text-indigo-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path></svg>';
+
     let activeLogLevel = 'all';
+    let cachedLogs = [];
+    let latestLanUrl = 'http://127.0.0.1:5050/dashboard';
+    let lastSyncTs = null;
+    const busyServices = new Set();
+    let isRefreshing = false;
+
+    function esc(str) {
+      return String(str ?? '').replace(/[&<>"']/g, m => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[m]));
+    }
 
     function setBtnLoading(btn, loadingText) {
       if (!btn) return () => {};
@@ -349,20 +720,67 @@
       return `${s}s`;
     }
 
-    function showToast(msg, isError = false) {
-      const el = document.getElementById('toast');
-      el.textContent = msg;
-      el.className = isError
-        ? 'rounded-xl px-4 py-3 text-sm font-medium border shadow-sm bg-rose-50 text-rose-800 border-rose-200'
-        : 'rounded-xl px-4 py-3 text-sm font-medium border shadow-sm bg-emerald-50 text-emerald-800 border-emerald-200';
-      el.classList.remove('hidden');
-      setTimeout(() => el.classList.add('hidden'), 4500);
+    function showToast(msg, type = 'success') {
+      if (typeof type === 'boolean') type = type ? 'error' : 'success';
+      const stack = document.getElementById('toast-stack');
+      if (!stack) return;
+
+      const styles = {
+        success: {
+          wrap: 'bg-white/95 border-emerald-200/90 text-slate-800',
+          iconWrap: 'bg-emerald-50 text-emerald-600 border-emerald-200/70',
+          bar: 'bg-emerald-500',
+          icon: '<svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>'
+        },
+        error: {
+          wrap: 'bg-white/95 border-rose-200/90 text-slate-800',
+          iconWrap: 'bg-rose-50 text-rose-600 border-rose-200/70',
+          bar: 'bg-rose-500',
+          icon: '<svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>'
+        },
+        info: {
+          wrap: 'bg-white/95 border-indigo-200/90 text-slate-800',
+          iconWrap: 'bg-indigo-50 text-indigo-600 border-indigo-200/70',
+          bar: 'bg-indigo-500',
+          icon: '<svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4"><path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>'
+        }
+      }[type] || styles?.success;
+
+      const card = document.createElement('div');
+      card.className = `pointer-events-auto toast-enter relative overflow-hidden backdrop-blur-xl rounded-2xl border shadow-xl px-3.5 py-3 flex items-start gap-3 ${styles.wrap}`;
+      card.innerHTML = `
+        <div class="w-7 h-7 rounded-xl border flex items-center justify-center shrink-0 ${styles.iconWrap}">${styles.icon}</div>
+        <div class="text-xs font-semibold leading-snug pt-0.5 flex-1 break-words">${esc(msg)}</div>
+        <button type="button" class="text-slate-400 hover:text-slate-700 p-0.5 rounded-lg transition" aria-label="Dismiss">
+          <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+        <div class="absolute bottom-0 left-0 h-[2.5px] ${styles.bar} toast-progress opacity-85"></div>
+      `;
+
+      const dismiss = () => {
+        if (card.dataset.closing) return;
+        card.dataset.closing = '1';
+        card.classList.remove('toast-enter');
+        card.classList.add('toast-leave');
+        setTimeout(() => card.remove(), 240);
+      };
+      card.querySelector('button').onclick = dismiss;
+      stack.appendChild(card);
+      while (stack.children.length > 4) stack.firstElementChild.remove();
+      setTimeout(dismiss, 4200);
     }
 
-    function esc(str) {
-      return String(str ?? '').replace(/[&<>"']/g, m => ({
-        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-      }[m]));
+    async function copyLanUrl() {
+      try {
+        await navigator.clipboard.writeText(latestLanUrl);
+        const textEl = document.getElementById('lan-url-text');
+        const prev = textEl.textContent;
+        textEl.textContent = 'Copied LAN URL!';
+        showToast(`Copied ${latestLanUrl}`, 'info');
+        setTimeout(() => { textEl.textContent = prev; }, 1600);
+      } catch {
+        showToast(latestLanUrl, 'info');
+      }
     }
 
     async function fetchJson(url, opts = {}) {
@@ -378,62 +796,118 @@
       return json;
     }
 
+    function updateBatteryGauge(pct, acOnline, charging) {
+      const ring = document.getElementById('battery-ring');
+      const icon = document.getElementById('battery-icon');
+      const circ = 113.1;
+      const val = pct == null ? 0 : Math.max(0, Math.min(100, Number(pct)));
+      const offset = circ - (val / 100) * circ;
+      if (ring) {
+        ring.style.strokeDashoffset = String(offset);
+        ring.setAttribute('stroke', val <= 20 && !acOnline ? '#F43F5E' : (charging ? '#6366F1' : '#10B981'));
+      }
+      if (icon) {
+        icon.className = `w-4 h-4 ${val <= 20 && !acOnline ? 'text-rose-500' : (charging ? 'text-indigo-600' : 'text-emerald-600')}`;
+      }
+    }
+
+    function updateWifiBars(sigPct) {
+      const wrap = document.getElementById('wifi-bars');
+      if (!wrap) return;
+      const bars = wrap.querySelectorAll('span');
+      const pct = sigPct == null ? 0 : Number(sigPct);
+      const activeCount = pct >= 75 ? 4 : pct >= 50 ? 3 : pct >= 25 ? 2 : pct > 0 ? 1 : 0;
+      const color = activeCount >= 3 ? 'bg-emerald-500' : (activeCount === 2 ? 'bg-amber-500' : 'bg-rose-400');
+      bars.forEach((b, idx) => {
+        b.className = `w-1 rounded-full transition-colors duration-300 ${['h-2','h-3','h-4','h-5'][idx]} ${idx < activeCount ? color : 'bg-slate-200'}`;
+      });
+    }
+
     function renderSnapshot(data) {
-      document.getElementById('core-version-badge').textContent = `v${data.version || '1.0.0'}`;
-      const lanEl = document.getElementById('lan-url-pill');
-      lanEl.textContent = data.lan_ip ? `LAN: http://${data.lan_ip}:5050/dashboard` : 'LAN: 127.0.0.1:5050';
+      lastSyncTs = Date.now();
+      document.getElementById('core-version-badge').textContent = `v${data.version || '2.3.0'}`;
+      latestLanUrl = data.lan_ip ? `http://${data.lan_ip}:5050/dashboard` : 'http://127.0.0.1:5050/dashboard';
+      document.getElementById('lan-url-text').textContent = data.lan_ip ? `${data.lan_ip}:5050` : '127.0.0.1:5050';
 
       const statusBadge = document.getElementById('vps-status-badge');
       const statusDot = document.getElementById('status-dot');
+      const statusPing = document.getElementById('status-ping');
       const statusText = data.vps_status || 'UNKNOWN';
-      statusBadge.textContent = statusText;
       const isOnline = statusText === 'ONLINE' || statusText === 'RUNNING';
+      statusBadge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full ${isOnline ? 'bg-emerald-500' : 'bg-amber-500'}"></span>${esc(statusText)}`;
       statusBadge.className = isOnline
-        ? 'px-2.5 py-0.5 text-xs font-bold rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200'
-        : 'px-2.5 py-0.5 text-xs font-bold rounded-full bg-amber-50 text-amber-700 border border-amber-200';
-      statusDot.className = isOnline ? 'w-3.5 h-3.5 rounded-full bg-emerald-500 animate-pulse' : 'w-3.5 h-3.5 rounded-full bg-amber-500';
+        ? 'inline-flex items-center gap-1.5 px-2.5 py-0.5 text-[11px] font-bold rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/80'
+        : 'inline-flex items-center gap-1.5 px-2.5 py-0.5 text-[11px] font-bold rounded-full bg-amber-50 text-amber-700 border border-amber-200/80';
+      statusDot.className = `relative inline-flex rounded-full h-3.5 w-3.5 ring-2 ring-white ${isOnline ? 'bg-emerald-500' : 'bg-amber-500'}`;
+      statusPing.className = `radar-ring absolute inline-flex h-full w-full rounded-full opacity-75 ${isOnline ? 'bg-emerald-400' : 'bg-amber-400'}`;
 
       const mode = data.vps_mode || 'SCHEDULED_10_22';
       const sched = data.schedule || null;
       const schedBtn = document.getElementById('btn-mode-scheduled');
-      schedBtn.textContent = `Scheduled (${(sched && sched.window_label) || '10:00 AM–10:00 PM'})`;
+      const fullBtn = document.getElementById('btn-mode-full');
+      if (!schedBtn.disabled) {
+        schedBtn.textContent = `Scheduled (${(sched && sched.window_label) || '10:00 AM–10:00 PM'})`;
+      }
       schedBtn.className = mode === 'SCHEDULED_10_22'
-        ? 'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-white text-indigo-700 shadow-sm transition disabled:opacity-60'
-        : 'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition disabled:opacity-60';
-      document.getElementById('btn-mode-full').className = mode === 'FULL_24_7'
-        ? 'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-white text-indigo-700 shadow-sm transition disabled:opacity-60'
-        : 'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition disabled:opacity-60';
+        ? 'btn-tactile inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-lg bg-white text-indigo-700 shadow-sm ring-1 ring-slate-200/60 transition disabled:opacity-60'
+        : 'btn-tactile inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition disabled:opacity-60';
+      fullBtn.className = mode === 'FULL_24_7'
+        ? 'btn-tactile inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-lg bg-white text-indigo-700 shadow-sm ring-1 ring-slate-200/60 transition disabled:opacity-60'
+        : 'btn-tactile inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition disabled:opacity-60';
 
       renderScheduleBar(sched, mode);
 
       const p = data.power || {};
       const h = data.system_health || {};
       document.getElementById('status-subtitle').textContent =
-        `State: ${data.state_code || '--'} · Mode: ${mode} · Updated ${new Date().toLocaleTimeString()}`;
+        `State: ${data.state_code || '--'} · Mode: ${mode === 'FULL_24_7' ? '24/7 Always On' : 'Scheduled'}`;
 
       const acBadge = document.getElementById('ac-badge');
       acBadge.textContent = p.ac_online ? (p.charging ? 'AC Charging' : 'AC Online') : 'On Battery';
       acBadge.className = p.ac_online
-        ? 'px-2 py-0.5 text-[11px] font-semibold rounded-full bg-emerald-50 text-emerald-700'
-        : 'px-2 py-0.5 text-[11px] font-semibold rounded-full bg-rose-50 text-rose-700';
+        ? 'px-2 py-0.5 text-[11px] font-semibold rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/70'
+        : 'px-2 py-0.5 text-[11px] font-semibold rounded-full bg-rose-50 text-rose-700 border border-rose-200/70';
 
       document.getElementById('battery-pct').textContent = p.battery_percent != null ? `${p.battery_percent}%` : '--%';
-      document.getElementById('watts-est').textContent = p.estimated_watts != null ? `~${Number(p.estimated_watts).toFixed(1)} W` : '~-- W';
-      document.getElementById('conservation-val').textContent = p.conservation_mode ? 'LOCKED (ON)' : 'OFF';
+      updateBatteryGauge(p.battery_percent, p.ac_online, p.charging);
+      document.getElementById('watts-est').textContent = p.estimated_watts != null ? `~${Number(p.estimated_watts).toFixed(1)} W draw` : '~-- W draw';
+      const consEl = document.getElementById('conservation-val');
+      consEl.textContent = p.conservation_mode ? 'LOCKED (ON)' : 'OFF';
+      consEl.className = p.conservation_mode ? 'font-bold text-emerald-700' : 'font-semibold text-slate-500';
       document.getElementById('battery-health').textContent = p.battery_health_pct != null ? `${Number(p.battery_health_pct).toFixed(1)}%` : '--';
 
-      document.getElementById('cpu-pct').textContent = h.cpu_percent != null ? `${Number(h.cpu_percent).toFixed(0)}%` : '--%';
-      document.getElementById('temp-badge').textContent = h.cpu_temp_c != null ? `${Number(h.cpu_temp_c).toFixed(0)}°C` : 'N/A';
-      document.getElementById('ram-val').textContent = h.ram_used_gb != null ? `${Number(h.ram_used_gb).toFixed(1)} / ${Number(h.ram_total_gb).toFixed(1)} GB (${Number(h.ram_percent).toFixed(0)}%)` : '--';
-      document.getElementById('disk-val').textContent = h.disk_c_free_gb != null ? `${Number(h.disk_c_free_gb).toFixed(1)} / ${Number(h.disk_c_total_gb).toFixed(1)} GB` : '--';
+      const cpuVal = h.cpu_percent != null ? Number(h.cpu_percent) : 0;
+      document.getElementById('cpu-pct').textContent = h.cpu_percent != null ? `${cpuVal.toFixed(0)}%` : '--%';
+      document.getElementById('cpu-bar').style.width = `${Math.min(100, Math.max(0, cpuVal))}%`;
+      const tempBadge = document.getElementById('temp-badge');
+      tempBadge.textContent = h.cpu_temp_c != null ? `${Number(h.cpu_temp_c).toFixed(0)}°C` : 'N/A';
+      tempBadge.className = (h.cpu_temp_c != null && Number(h.cpu_temp_c) >= 75)
+        ? 'px-2 py-0.5 text-[11px] font-bold rounded-full bg-rose-50 text-rose-700 border border-rose-200/70 mono'
+        : 'px-2 py-0.5 text-[11px] font-semibold rounded-full bg-slate-100 text-slate-600 mono';
 
-      document.getElementById('lid-badge').textContent = `Lid: ${data.lid_state || p.lid_state || 'UNKNOWN'}`;
+      const ramPct = h.ram_percent != null ? Number(h.ram_percent) : 0;
+      document.getElementById('ram-val').textContent = h.ram_used_gb != null
+        ? `${Number(h.ram_used_gb).toFixed(1)} / ${Number(h.ram_total_gb).toFixed(1)} GB (${ramPct.toFixed(0)}%)`
+        : '--';
+      document.getElementById('ram-bar').style.width = `${Math.min(100, Math.max(0, ramPct))}%`;
+      document.getElementById('disk-val').textContent = h.disk_c_free_gb != null
+        ? `${Number(h.disk_c_free_gb).toFixed(1)} / ${Number(h.disk_c_total_gb).toFixed(1)} GB`
+        : '--';
+
+      const lidState = data.lid_state || p.lid_state || 'UNKNOWN';
+      const lidBadge = document.getElementById('lid-badge');
+      lidBadge.textContent = `Lid: ${lidState}`;
+      lidBadge.className = lidState === 'CLOSED'
+        ? 'px-2 py-0.5 text-[11px] font-semibold rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200/70'
+        : 'px-2 py-0.5 text-[11px] font-semibold rounded-full bg-slate-100 text-slate-600';
+
       document.getElementById('wifi-ssid').textContent = h.wifi_ssid || 'Disconnected';
       document.getElementById('wifi-sig').textContent = h.wifi_signal_pct != null ? `${h.wifi_signal_pct}%` : '--';
+      updateWifiBars(h.wifi_signal_pct);
       document.getElementById('net-lat').textContent = h.net_latency_ms != null ? `${Number(h.net_latency_ms).toFixed(0)} ms` : '--';
 
       const svcWrap = data.services || {};
-      document.getElementById('agents-count-badge').textContent = `${svcWrap.running_count || 0} / ${svcWrap.enabled_count || 0} active`;
+      document.getElementById('agents-count-badge').textContent = `${svcWrap.running_count || 0} / ${svcWrap.total_count || 0} live`;
       document.getElementById('sentinel-uptime').textContent = fmtDuration(h.sentinel_uptime_sec);
       document.getElementById('continuous-uptime').textContent = fmtDuration(h.continuous_vps_uptime_sec);
       document.getElementById('win-uptime').textContent = fmtDuration(h.windows_uptime_sec);
@@ -445,67 +919,114 @@
 
     function renderServices(svcWrap) {
       const list = svcWrap.services || [];
+      const defaultOnCount = list.filter(s => s.default_enabled !== false).length;
       document.getElementById('services-summary-pill').textContent =
-        `${svcWrap.running_count || 0} running · ${svcWrap.enabled_count || 0} enabled · ${svcWrap.total_count || 0} total`;
+        `${svcWrap.running_count || 0} running · ${defaultOnCount} default ON · ${svcWrap.total_count || 0} total`;
 
       const tbody = document.getElementById('services-tbody');
       if (!list.length) {
-        tbody.innerHTML = '<tr><td colspan="7" class="p-6 text-center text-slate-400">No services registered yet.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="8" class="p-8 text-center text-slate-400">No services registered yet. Click <strong>Register Agent</strong> to add one.</td></tr>';
         return;
       }
 
       tbody.innerHTML = list.map(s => {
+        const sid = s.service_id;
         const running = s.runtime_status === 'RUNNING';
         const isErr = s.runtime_status === 'ERROR';
         const defaultOn = s.default_enabled !== false;
-        const badgeClass = running
-          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-          : (isErr ? 'bg-rose-50 text-rose-700 border-rose-200' : 'bg-slate-100 text-slate-600 border-slate-200');
-        const badgeText = running ? 'RUNNING' : (s.runtime_status || 'STOPPED');
-        const policyBadge = defaultOn
-          ? '<span class="px-1.5 py-0.5 text-[10px] font-semibold rounded bg-emerald-50 text-emerald-700 border border-emerald-200">Default ON</span>'
-          : '<span class="px-1.5 py-0.5 text-[10px] font-semibold rounded bg-slate-100 text-slate-600 border border-slate-200">Default OFF</span>';
+        const isBusy = busyServices.has(sid);
+
+        const statusBadge = running
+          ? `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-bold rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/80">
+               <span class="relative flex h-2 w-2"><span class="radar-ring absolute inline-flex h-full w-full rounded-full bg-emerald-400"></span><span class="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span></span>
+               RUNNING
+             </span>`
+          : isErr
+            ? `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-bold rounded-full bg-rose-50 text-rose-700 border border-rose-200/80"><span class="w-2 h-2 rounded-full bg-rose-500"></span>ERROR</span>`
+            : `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold rounded-full bg-slate-100 text-slate-600 border border-slate-200/80"><span class="w-2 h-2 rounded-full bg-slate-400"></span>STOPPED</span>`;
+
         const verBadge = s.version
-          ? `<span class="px-2 py-0.5 text-[11px] font-bold rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 mono">v${esc(s.version)}</span>`
-          : '<span class="text-slate-400">—</span>';
+          ? `<span class="px-2 py-0.5 text-[11px] font-bold rounded-full bg-indigo-50/90 text-indigo-700 border border-indigo-200/70 mono">v${esc(s.version)}</span>`
+          : '<span class="text-slate-300">—</span>';
+
         const healthBadge = s.health_endpoint
           ? (s.health_ok
-            ? '<span class="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">OK</span>'
-            : '<span class="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-rose-50 text-rose-700 border border-rose-200">Down</span>')
-          : '<span class="text-slate-400">—</span>';
+            ? '<span class="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-semibold rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/70"><svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>OK</span>'
+            : '<span class="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-semibold rounded-full bg-slate-100 text-slate-500 border border-slate-200/80">Down</span>')
+          : '<span class="text-slate-300">—</span>';
+
         return `
-          <tr class="hover:bg-slate-50/70 transition">
-            <td class="py-3.5 px-4">
-              <div class="flex items-center gap-2">
-                <span class="px-1.5 py-0.5 text-[10px] font-bold rounded bg-indigo-50 text-indigo-700 border border-indigo-200">P${esc(s.priority_order)}</span>
-                <div>
-                  <div class="flex items-center gap-1.5 flex-wrap">
-                    <span class="font-bold text-slate-900">${esc(s.display_name)}</span>
-                    ${policyBadge}
-                  </div>
-                  <div class="mono text-[11px] text-slate-400">${esc(s.service_id)} · ${esc(s.owner_app)}</div>
-                  ${s.last_error ? `<div class="text-[11px] text-rose-600 font-medium mt-0.5">${esc(s.last_error)}</div>` : ''}
+          <tr id="svc-row-${esc(sid)}" class="group transition-colors ${isBusy ? 'row-busy' : 'hover:bg-indigo-50/35'}">
+            <td class="py-4 px-5">
+              <div class="flex items-center gap-3">
+                <span class="px-2 py-1 text-[10px] font-extrabold rounded-lg bg-gradient-to-br from-indigo-50 to-violet-50 text-indigo-700 border border-indigo-200/80 mono shrink-0">P${esc(s.priority_order)}</span>
+                <div class="min-w-0">
+                  <div class="font-bold text-[13px] text-slate-900 truncate">${esc(s.display_name)}</div>
+                  <div class="mono text-[11px] text-slate-400 truncate">${esc(sid)} · ${esc(s.owner_app)}</div>
+                  ${s.last_error ? `<div class="text-[11px] text-rose-600 font-medium mt-0.5 max-w-xs truncate" title="${esc(s.last_error)}">${esc(s.last_error)}</div>` : ''}
                 </div>
               </div>
             </td>
-            <td class="py-3.5 px-3">${verBadge}</td>
-            <td class="py-3.5 px-3"><span class="px-2 py-0.5 text-[11px] font-semibold rounded-full border ${badgeClass}">${badgeText}</span></td>
-            <td class="py-3.5 px-3 mono">
-              <div>Port: <strong>${s.local_port || '—'}</strong></div>
-              <div class="text-[11px] text-slate-500">PID: ${s.pid || '—'}</div>
+
+            <!-- Interactive Boot Default Toggle Switch -->
+            <td class="py-4 px-3">
+              <div class="flex items-center gap-2.5">
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked="${defaultOn ? 'true' : 'false'}"
+                  data-checked="${defaultOn ? 'true' : 'false'}"
+                  title="Toggle whether ${esc(s.display_name)} auto-starts on Core-VPS / laptop boot"
+                  ${isBusy ? 'disabled' : ''}
+                  onclick="toggleDefaultPolicy('${esc(sid)}', ${defaultOn ? 'false' : 'true'}, this)"
+                  class="policy-switch shrink-0"
+                >
+                  <span class="policy-thumb">${isBusy ? TINY_SPINNER_SVG : ''}</span>
+                </button>
+                <div class="leading-tight">
+                  <div class="text-[11px] font-bold ${defaultOn ? 'text-emerald-700' : 'text-slate-600'}">${defaultOn ? 'Default ON' : 'Default OFF'}</div>
+                  <div class="text-[10px] text-slate-400">${defaultOn ? 'Auto-start' : 'Manual only'}</div>
+                </div>
+              </div>
             </td>
-            <td class="py-3.5 px-3">
-              <div>${s.ram_mb != null ? Number(s.ram_mb).toFixed(1) + ' MB' : '—'}</div>
-              <div class="text-[11px] text-slate-500">${s.uptime_seconds ? fmtDuration(s.uptime_seconds) : '—'}</div>
+
+            <td class="py-4 px-3">${verBadge}</td>
+            <td class="py-4 px-3">${statusBadge}</td>
+
+            <td class="py-4 px-3 mono">
+              <div class="text-slate-800 font-semibold">${s.local_port ? ':' + esc(s.local_port) : '—'}</div>
+              <div class="text-[10.5px] text-slate-400">PID ${s.pid || '—'}</div>
             </td>
-            <td class="py-3.5 px-3">${healthBadge}</td>
-            <td class="py-3.5 px-4 text-right">
+
+            <td class="py-4 px-3">
+              <div class="font-semibold text-slate-800 mono">${s.ram_mb != null ? Number(s.ram_mb).toFixed(1) + ' MB' : '—'}</div>
+              <div class="text-[10.5px] text-slate-400 mono">${s.uptime_seconds ? fmtDuration(s.uptime_seconds) : '—'}</div>
+            </td>
+
+            <td class="py-4 px-3">${healthBadge}</td>
+
+            <td class="py-4 px-5 text-right">
               <div class="inline-flex items-center gap-1.5 flex-wrap justify-end">
-                <button onclick="controlService('${esc(s.service_id)}','pull_restart', this)" class="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold rounded-lg bg-sky-600 hover:bg-sky-700 text-white transition disabled:opacity-60">Pull &amp; Restart</button>
+                <button type="button" onclick="focusAgentLogs('${esc(sid)}')" title="View ${esc(s.display_name)} logs" class="btn-tactile p-1.5 rounded-lg border border-slate-200/80 bg-white hover:bg-slate-100 text-slate-500 hover:text-indigo-700">
+                  <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                </button>
+                <button type="button" ${isBusy ? 'disabled' : ''} onclick="controlService('${esc(sid)}','pull_restart', this)" class="btn-tactile inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold rounded-xl bg-sky-600 hover:bg-sky-700 text-white shadow-xs disabled:opacity-60">
+                  <svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.3"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                  <span>Pull &amp; Restart</span>
+                </button>
                 ${running
-                  ? `<button onclick="controlService('${esc(s.service_id)}','restart', this)" class="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white transition disabled:opacity-60">Restart</button>
-                     <button onclick="controlService('${esc(s.service_id)}','stop', this)" class="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold rounded-lg bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 transition disabled:opacity-60">Stop</button>`
-                  : `<button onclick="controlService('${esc(s.service_id)}','start', this)" class="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white transition disabled:opacity-60">Start</button>`
+                  ? `<button type="button" ${isBusy ? 'disabled' : ''} onclick="controlService('${esc(sid)}','restart', this)" class="btn-tactile inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs disabled:opacity-60">
+                       <svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.3"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                       <span>Restart</span>
+                     </button>
+                     <button type="button" ${isBusy ? 'disabled' : ''} onclick="controlService('${esc(sid)}','stop', this)" class="btn-tactile inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold rounded-xl bg-white hover:bg-rose-50 text-rose-700 border border-rose-200/90 disabled:opacity-60">
+                       <svg class="w-3 h-3" fill="currentColor" viewBox="0 0 20 20"><rect x="5" y="5" width="10" height="10" rx="1.5"/></svg>
+                       <span>Stop</span>
+                     </button>`
+                  : `<button type="button" ${isBusy ? 'disabled' : ''} onclick="controlService('${esc(sid)}','start', this)" class="btn-tactile inline-flex items-center gap-1 px-3 py-1.5 text-[11px] font-semibold rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white shadow-glow-emerald disabled:opacity-60">
+                       <svg class="w-3 h-3" fill="currentColor" viewBox="0 0 20 20"><path d="M6.3 4.8a1 1 0 011.5-.86l8 5.2a1 1 0 010 1.72l-8 5.2A1 1 0 016.3 15.2V4.8z"/></svg>
+                       <span>Start</span>
+                     </button>`
                 }
               </div>
             </td>
@@ -516,19 +1037,34 @@
 
     function renderDowntimes(rows) {
       const el = document.getElementById('downtime-list');
+      const countEl = document.getElementById('downtime-count-pill');
+      if (countEl) countEl.textContent = String(rows.length);
       if (!rows.length) {
-        el.innerHTML = '<div class="p-4 text-xs text-slate-500">No downtime events recorded yet.</div>';
+        el.innerHTML = '<div class="py-10 text-center text-xs text-slate-400">No downtime or sleep events recorded yet.</div>';
         return;
       }
-      el.innerHTML = rows.slice(0, 15).map(r => `
-        <div class="p-3.5 text-xs space-y-1">
-          <div class="flex items-center justify-between">
-            <span class="font-semibold text-slate-800">${esc(r.reason || 'EVENT')}</span>
-            <span class="mono text-slate-500">${r.duration_seconds != null ? fmtDuration(r.duration_seconds) : 'active'}</span>
+      el.innerHTML = rows.slice(0, 15).map(r => {
+        const reason = String(r.reason || 'EVENT');
+        const isSleep = reason.toUpperCase().includes('SLEEP');
+        const dotClass = isSleep ? 'bg-violet-500 ring-violet-100' : 'bg-amber-500 ring-amber-100';
+        const fmtIso = (iso) => {
+          if (!iso) return '';
+          const d = new Date(iso);
+          return Number.isNaN(d.getTime()) ? iso : d.toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+        };
+        return `
+          <div class="flex items-start gap-3 p-3 rounded-2xl bg-slate-50/80 border border-slate-100 hover:border-slate-200/80 transition">
+            <span class="mt-1 w-2.5 h-2.5 rounded-full ring-4 shrink-0 ${dotClass}"></span>
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-bold text-slate-800 truncate">${esc(reason)}</span>
+                <span class="mono text-[11px] font-semibold px-2 py-0.5 rounded-full bg-white border border-slate-200/80 text-slate-600 shrink-0">${r.duration_seconds != null ? fmtDuration(r.duration_seconds) : 'active'}</span>
+              </div>
+              <div class="text-[11px] text-slate-400 mono mt-1 truncate">${esc(fmtIso(r.started_at))}${r.ended_at ? ' → ' + esc(fmtIso(r.ended_at)) : ''}</div>
+            </div>
           </div>
-          <div class="text-[11px] text-slate-500">${esc(r.started_at || '')}${r.ended_at ? ' → ' + esc(r.ended_at) : ''}</div>
-        </div>
-      `).join('');
+        `;
+      }).join('');
     }
 
     function updateLogSourceOptions(services) {
@@ -540,13 +1076,57 @@
       if ([...sel.options].some(o => o.value === current)) sel.value = current;
     }
 
+    function focusAgentLogs(serviceId) {
+      const sel = document.getElementById('log-source-filter');
+      if (sel) sel.value = serviceId;
+      loadLogs(false);
+      const card = document.getElementById('terminal-card');
+      if (card) {
+        card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        card.classList.remove('terminal-flash');
+        void card.offsetWidth;
+        card.classList.add('terminal-flash');
+      }
+      showToast(`Filtered terminal to ${serviceId}`, 'info');
+    }
+
     function setLogLevel(lvl, btn) {
       activeLogLevel = lvl;
       document.querySelectorAll('.log-lvl-pill').forEach(el => {
-        el.className = 'log-lvl-pill px-2.5 py-1 text-[11px] font-semibold rounded-md text-slate-600';
+        el.className = 'log-lvl-pill px-2.5 py-1 text-[11px] font-semibold rounded-lg text-slate-500 hover:text-slate-800 transition';
       });
-      if (btn) btn.className = 'log-lvl-pill px-2.5 py-1 text-[11px] font-semibold rounded-md bg-white text-indigo-700 shadow-xs';
+      if (btn) btn.className = 'log-lvl-pill px-2.5 py-1 text-[11px] font-bold rounded-lg bg-white text-indigo-700 shadow-xs transition';
       loadLogs(true);
+    }
+
+    function renderCachedLogs() {
+      const box = document.getElementById('logs-container');
+      const query = (document.getElementById('log-search-input')?.value || '').trim().toLowerCase();
+      const filtered = query
+        ? cachedLogs.filter(r => (`${r.timestamp || ''} ${r.level || ''} ${r.service_id || 'core'} ${r.message || ''}`).toLowerCase().includes(query))
+        : cachedLogs;
+      if (!filtered.length) {
+        box.innerHTML = '<div class="text-slate-500 py-4 text-center">No matching log lines.</div>';
+        return;
+      }
+      box.innerHTML = filtered.map(r => {
+        const lvl = String(r.level || 'INFO').toUpperCase();
+        const badge = lvl === 'ERROR'
+          ? 'text-rose-300 bg-rose-500/15 border-rose-500/30'
+          : (lvl === 'WARN' ? 'text-amber-300 bg-amber-500/15 border-amber-500/30' : 'text-emerald-300 bg-emerald-500/10 border-emerald-500/25');
+        const tag = r.service_id ? `[${esc(r.service_id)}]` : '[core]';
+        return `<div class="flex items-start gap-2 hover:bg-white/[0.03] px-1.5 py-0.5 rounded-md"><span class="text-slate-500 shrink-0">${esc(r.timestamp || '')}</span><span class="px-1.5 py-0 text-[10px] font-bold rounded border shrink-0 ${badge}">${esc(lvl)}</span><span class="text-indigo-300 shrink-0">${tag}</span><span class="text-slate-200 break-words">${esc(r.message || '')}</span></div>`;
+      }).join('');
+    }
+
+    async function copyVisibleLogs(btn) {
+      const text = cachedLogs.map(r => `${r.timestamp || ''} [${r.level || 'INFO'}] [${r.service_id || 'core'}] ${r.message || ''}`).join('\n');
+      try {
+        await navigator.clipboard.writeText(text);
+        showToast(`Copied ${cachedLogs.length} log entries`, 'info');
+      } catch {
+        showToast('Clipboard permission unavailable', 'error');
+      }
     }
 
     async function loadLogs(showFeedback = false, btn = null) {
@@ -554,20 +1134,11 @@
       try {
         const src = document.getElementById('log-source-filter').value || 'all';
         const res = await fetchJson(`/api/core/logs?source=${encodeURIComponent(src)}&level=${encodeURIComponent(activeLogLevel)}&limit=120`);
-        const rows = res.data || [];
-        const box = document.getElementById('logs-container');
-        if (!rows.length) {
-          box.innerHTML = '<div class="text-slate-400">No matching logs.</div>';
-        } else {
-          box.innerHTML = rows.map(r => {
-            const color = r.level === 'ERROR' ? 'text-rose-400' : (r.level === 'WARN' ? 'text-amber-300' : 'text-emerald-300');
-            const tag = r.service_id ? `[${esc(r.service_id)}]` : '[core]';
-            return `<div><span class="text-slate-500">${esc(r.timestamp || '')}</span> <span class="${color} font-semibold">${esc(r.level || 'INFO')}</span> <span class="text-indigo-300">${tag}</span> <span>${esc(r.message || '')}</span></div>`;
-          }).join('');
-        }
-        if (showFeedback && btn) showToast(`Loaded ${rows.length} log entries`);
+        cachedLogs = res.data || [];
+        renderCachedLogs();
+        if (showFeedback && btn) showToast(`Loaded ${cachedLogs.length} log entries`, 'info');
       } catch (e) {
-        if (showFeedback) showToast(`Log load failed: ${e.message}`, true);
+        if (showFeedback) showToast(`Log load failed: ${e.message}`, 'error');
       } finally {
         restore();
       }
@@ -580,12 +1151,46 @@
           method: 'POST',
           body: JSON.stringify({ mode })
         });
-        showToast(res.message || `Mode switched to ${mode}`);
+        showToast(res.message || `Mode switched to ${mode}`, 'success');
         await refreshAll(false);
       } catch (e) {
-        showToast(`Mode switch failed: ${e.message}`, true);
+        showToast(`Mode switch failed: ${e.message}`, 'error');
       } finally {
         restore();
+      }
+    }
+
+    async function toggleDefaultPolicy(serviceId, nextDefaultEnabled, switchEl) {
+      if (busyServices.has(serviceId)) return;
+      busyServices.add(serviceId);
+
+      // Optimistic tactile switch animation + spinner inside thumb
+      const prevChecked = switchEl.getAttribute('data-checked');
+      switchEl.setAttribute('data-checked', nextDefaultEnabled ? 'true' : 'false');
+      switchEl.setAttribute('aria-checked', nextDefaultEnabled ? 'true' : 'false');
+      switchEl.disabled = true;
+      const thumb = switchEl.querySelector('.policy-thumb');
+      if (thumb) thumb.innerHTML = TINY_SPINNER_SVG;
+      const row = document.getElementById(`svc-row-${serviceId}`);
+      if (row) row.classList.add('row-busy');
+
+      try {
+        const res = await fetchJson(`/api/core/services/${encodeURIComponent(serviceId)}/default-policy`, {
+          method: 'POST',
+          body: JSON.stringify({ default_enabled: Boolean(nextDefaultEnabled) })
+        });
+        showToast(res.message || `Updated boot default for ${serviceId}`, 'success');
+        busyServices.delete(serviceId);
+        await Promise.all([refreshAll(false), loadLogs(false)]);
+      } catch (e) {
+        // Revert optimistic visual state on error
+        switchEl.setAttribute('data-checked', prevChecked);
+        switchEl.setAttribute('aria-checked', prevChecked);
+        switchEl.disabled = false;
+        if (thumb) thumb.innerHTML = '';
+        if (row) row.classList.remove('row-busy');
+        busyServices.delete(serviceId);
+        showToast(`Failed updating boot default: ${e.message}`, 'error');
       }
     }
 
@@ -594,15 +1199,22 @@
         start: 'Starting...',
         stop: 'Stopping...',
         restart: 'Restarting...',
-        pull_restart: serviceId === 'all' ? 'Pulling & Restarting All...' : 'Pulling & Restarting...',
+        pull_restart: serviceId === 'all' ? 'Pulling All...' : 'Pulling...',
       };
       const restore = setBtnLoading(btn, labelMap[action] || 'Working...');
+      if (serviceId !== 'all') {
+        busyServices.add(serviceId);
+        const row = document.getElementById(`svc-row-${serviceId}`);
+        if (row) row.classList.add('row-busy');
+      }
       try {
         const res = await fetchJson(`/api/core/services/${encodeURIComponent(serviceId)}/${action}`, { method: 'POST' });
-        showToast(res.message || `${serviceId} ${action} ok`);
+        showToast(res.message || `${serviceId} ${action} completed`, 'success');
+        busyServices.delete(serviceId);
         await Promise.all([refreshAll(false), loadLogs(false)]);
       } catch (e) {
-        showToast(`${serviceId} ${action} failed: ${e.message}`, true);
+        busyServices.delete(serviceId);
+        showToast(`${serviceId} ${action} failed: ${e.message}`, 'error');
         await loadLogs(false);
       } finally {
         restore();
@@ -615,6 +1227,9 @@
     function closeRegisterModal() {
       document.getElementById('register-modal').classList.add('hidden');
     }
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeRegisterModal();
+    });
 
     async function submitRegister(e) {
       e.preventDefault();
@@ -633,38 +1248,43 @@
         priority_order: Number(fd.get('priority_order') || 10),
         schedule_policy: 'FOLLOW_VPS_MODE',
         auto_restart: fd.get('auto_restart') === 'on',
-        enabled: fd.get('enabled') === 'on'
+        enabled: fd.get('enabled') === 'on',
+        default_enabled: fd.get('default_enabled') === 'on'
       };
       try {
         const res = await fetchJson('/api/core/services', {
           method: 'POST',
           body: JSON.stringify(payload)
         });
-        showToast(res.message || 'Agent registered');
+        showToast(res.message || 'Agent registered', 'success');
         closeRegisterModal();
         e.target.reset();
         await refreshAll(false);
       } catch (err) {
-        showToast(`Register failed: ${err.message}`, true);
+        showToast(`Register failed: ${err.message}`, 'error');
       } finally {
         restore();
       }
     }
 
     async function refreshAll(showFeedback = false, btn = null) {
-      const restore = setBtnLoading(btn, 'Loading...');
+      if (isRefreshing && !btn) return;
+      isRefreshing = true;
+      const restore = setBtnLoading(btn, 'Syncing...');
       try {
         const snap = await fetchJson('/api/core/snapshot');
         renderSnapshot(snap.data);
         await loadLogs(false);
-        if (showFeedback && btn) showToast('Dashboard refreshed');
+        if (showFeedback && btn) showToast('Telemetry synced', 'info');
       } catch (e) {
-        if (showFeedback) showToast(`Refresh failed: ${e.message}`, true);
+        if (showFeedback) showToast(`Refresh failed: ${e.message}`, 'error');
       } finally {
         restore();
+        isRefreshing = false;
       }
     }
 
+    // ---- Schedule Editor & 1-Second Live Countdown ----
     let latestSchedule = null;
     let scheduleEditorInitialized = false;
 
@@ -688,7 +1308,7 @@
       if (hrEl) hrEl.value = String(h12);
       if (minEl) {
         const mmStr = String(mm).padStart(2, '0');
-        if (!Array.from(minEl.options).some((o) => o.value === mmStr)) {
+        if (!Array.from(minEl.options).some(o => o.value === mmStr)) {
           const opt = document.createElement('option');
           opt.value = mmStr;
           opt.textContent = mmStr;
@@ -708,9 +1328,9 @@
 
     function toggleScheduleEditor() {
       const panel = document.getElementById('sched-editor-panel');
-      const btn = document.getElementById('btn-toggle-sched-edit');
+      const chev = document.getElementById('sched-edit-chevron');
       const hidden = panel.classList.toggle('hidden');
-      btn.textContent = hidden ? 'Edit Schedule ▾' : 'Edit Schedule ▴';
+      if (chev) chev.style.transform = hidden ? 'rotate(0deg)' : 'rotate(180deg)';
       if (!hidden && latestSchedule) {
         setPickerFromMinutes('start', latestSchedule.start_min);
         setPickerFromMinutes('end', latestSchedule.end_min);
@@ -734,15 +1354,22 @@
         document.getElementById('sched-end-min').value = e.m;
         document.getElementById('sched-end-ap').value = e.ap;
       }
+      showToast(`Preset loaded: ${startStr} – ${endStr} (click Save Schedule)`, 'info');
     }
 
     function tickScheduleCountdown() {
+      if (lastSyncTs) {
+        const ago = Math.max(0, Math.floor((Date.now() - lastSyncTs) / 1000));
+        const agoEl = document.getElementById('sync-ago-label');
+        if (agoEl) agoEl.textContent = ago < 2 ? 'Live · just now' : `Live · ${ago}s ago`;
+      }
+
       const pill = document.getElementById('sched-countdown-pill');
       const note = document.getElementById('sched-target-note');
       if (!pill || !latestSchedule) return;
       if (!latestSchedule.is_scheduled || latestSchedule.next_event === 'NONE') {
-        pill.textContent = '24/7 Active · No Scheduled Sleep';
-        pill.className = 'px-3 py-1 text-xs font-bold rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 mono';
+        pill.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span><span>24/7 Active · No Scheduled Sleep</span>';
+        pill.className = 'inline-flex items-center gap-1.5 px-3 py-1 text-xs font-bold rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/80 mono';
         if (note) note.textContent = '';
         return;
       }
@@ -751,12 +1378,12 @@
         ? Math.max(0, Math.floor((targetMs - Date.now()) / 1000))
         : Math.max(0, Number(latestSchedule.seconds_until_next || 0));
       if (latestSchedule.next_event === 'SLEEP') {
-        pill.textContent = `Sleeping in ${fmtCountdown(remSec)}`;
-        pill.className = 'px-3 py-1 text-xs font-bold rounded-full bg-amber-50 text-amber-800 border border-amber-200 mono';
+        pill.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span><span>Sleeping in ${fmtCountdown(remSec)}</span>`;
+        pill.className = 'inline-flex items-center gap-1.5 px-3 py-1 text-xs font-bold rounded-full bg-amber-50 text-amber-800 border border-amber-200/80 mono';
         if (note) note.textContent = `Sleep at ${latestSchedule.next_event_label} BDT`;
       } else {
-        pill.textContent = `Waking in ${fmtCountdown(remSec)}`;
-        pill.className = 'px-3 py-1 text-xs font-bold rounded-full bg-violet-50 text-violet-700 border border-violet-200 mono';
+        pill.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-violet-500 animate-pulse"></span><span>Waking in ${fmtCountdown(remSec)}</span>`;
+        pill.className = 'inline-flex items-center gap-1.5 px-3 py-1 text-xs font-bold rounded-full bg-violet-50 text-violet-700 border border-violet-200/80 mono';
         if (note) note.textContent = `Wake at ${latestSchedule.next_event_label} BDT`;
       }
     }
@@ -787,23 +1414,23 @@
           method: 'POST',
           body: JSON.stringify({ start_time, end_time, switch_to_scheduled: true })
         });
-        showToast(res.message || `Schedule saved (${start_time}–${end_time})`);
+        showToast(res.message || `Schedule saved (${start_time}–${end_time})`, 'success');
         const panel = document.getElementById('sched-editor-panel');
-        const tbtn = document.getElementById('btn-toggle-sched-edit');
+        const chev = document.getElementById('sched-edit-chevron');
         if (panel && !panel.classList.contains('hidden')) {
           panel.classList.add('hidden');
-          if (tbtn) tbtn.textContent = 'Edit Schedule ▾';
+          if (chev) chev.style.transform = 'rotate(0deg)';
         }
         await refreshAll(false);
       } catch (e) {
-        showToast(`Schedule save failed: ${e.message}`, true);
+        showToast(`Schedule save failed: ${e.message}`, 'error');
       } finally {
         restore();
       }
     }
 
     refreshAll(false);
-    setInterval(() => refreshAll(false), 5000);
+    setInterval(() => refreshAll(false), 6000);
     setInterval(tickScheduleCountdown, 1000);
   </script>
 </body>

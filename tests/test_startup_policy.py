@@ -125,6 +125,41 @@ class TestStartupPolicy(unittest.TestCase):
             self.assertEqual(te_after["status"], "RUNNING")
             self.assertEqual(te_after["pid"], 9008)
 
+    def test_user_can_toggle_default_startup_policy_and_persist(self) -> None:
+        # Initially ponnostack_agent is Default OFF
+        self.assertFalse(core_model.get_service("ponnostack_agent")["default_enabled"])
+
+        # User toggles ponnostack-agent Boot Default -> ON via controller
+        with patch.object(core_controller.supervisor_service, "_find_matching_process", return_value=None), \
+             patch.object(core_controller.supervisor_service, "_probe_health_and_version", return_value=(False, "1.2.2")):
+            res_on = core_controller.update_service_default_policy(
+                "ponnostack-agent",
+                core_model.DefaultPolicyUpdateRequest(default_enabled=True),
+            )
+            self.assertTrue(res_on["success"])
+            self.assertTrue(res_on["data"]["default_enabled"])
+            self.assertTrue(core_model.get_service("ponnostack_agent")["default_enabled"])
+
+        # On next boot, apply_default_startup_policy() honors the persisted ON setting!
+        with patch.object(self.sup, "_find_matching_process", return_value=None), \
+             patch.object(self.sup, "_probe_health_and_version", return_value=(False, "1.2.2")):
+            summary = self.sup.apply_default_startup_policy()
+            self.assertIn("ponnostack_agent", summary["default_on"])
+            self.assertTrue(core_model.get_service("ponnostack_agent")["enabled"])
+            self.assertIn("ponnostack_store_agent", summary["default_off"])
+            self.assertFalse(core_model.get_service("ponnostack_store_agent")["enabled"])
+
+        # User toggles it back to Default OFF -> persists False
+        with patch.object(core_controller.supervisor_service, "_find_matching_process", return_value=None), \
+             patch.object(core_controller.supervisor_service, "_probe_health_and_version", return_value=(False, "1.2.2")):
+            res_off = core_controller.update_service_default_policy(
+                "ponnostack_agent",
+                core_model.DefaultPolicyUpdateRequest(default_enabled=False),
+            )
+            self.assertTrue(res_off["success"])
+            self.assertFalse(res_off["data"]["default_enabled"])
+            self.assertFalse(core_model.get_service("ponnostack_agent")["default_enabled"])
+
 
 if __name__ == "__main__":
     unittest.main()

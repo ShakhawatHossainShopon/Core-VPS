@@ -4,7 +4,12 @@ from typing import Any, Dict, Optional
 from core.config import settings
 from core.logger import core_log_buffer
 from models import core_model
-from models.core_model import ModeUpdateRequest, ScheduleUpdateRequest, ServiceRegisterRequest
+from models.core_model import (
+    DefaultPolicyUpdateRequest,
+    ModeUpdateRequest,
+    ScheduleUpdateRequest,
+    ServiceRegisterRequest,
+)
 from services.power_service import power_service
 from services.supervisor_service import supervisor_service
 
@@ -124,6 +129,20 @@ def register_service(req: ServiceRegisterRequest) -> Dict[str, Any]:
         }
     except Exception as exc:
         return {"success": False, "data": None, "message": str(exc)}
+
+
+def update_service_default_policy(service_id: str, req: DefaultPolicyUpdateRequest) -> Dict[str, Any]:
+    canonical_id = core_model.resolve_service_id(service_id)
+    updated = core_model.set_service_default_enabled(canonical_id, req.default_enabled)
+    if not updated:
+        return {"success": False, "data": None, "message": f"Service '{service_id}' not found"}
+    svc_snap = supervisor_service.get_service_snapshot(canonical_id)
+    state_label = "ON (Auto-Start on boot)" if req.default_enabled else "OFF (Manual only on boot)"
+    return {
+        "success": True,
+        "data": svc_snap,
+        "message": f"{updated['display_name']} boot default set to {state_label}",
+    }
 
 
 def service_action(service_id: str, action: str) -> Dict[str, Any]:
