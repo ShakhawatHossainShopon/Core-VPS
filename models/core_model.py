@@ -1,12 +1,154 @@
-from datetime import datetime, timezone
+import re
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, Field
 from core.config import settings
 from core.database import get_connection, prune_downtime_logs, prune_service_logs
 
+BDT = timezone(timedelta(hours=6))
+
 
 class ModeUpdateRequest(BaseModel):
     mode: str = Field(..., description="SCHEDULED_10_22 or FULL_24_7")
+
+
+class ScheduleUpdateRequest(BaseModel):
+    start_time: str = Field(..., description="Start time in HH:MM (24h) or HH:MM AM/PM (BDT)")
+    end_time: str = Field(..., description="End time in HH:MM (24h) or HH:MM AM/PM (BDT)")
+    switch_to_scheduled: bool = Field(default=False)
+
+
+def parse_time_to_minutes(raw: str) -> int:
+    s = (raw or "").strip().upper()
+    m12 = re.match(r"^(\d{1,2}):(\d{2})\s*(AM|PM)$", s)
+    if m12:
+        hh, mm, ap = int(m12.group(1)), int(m12.group(2)), m12.group(3)
+        if not (1 <= hh <= 12 and 0 <= mm <= 59):
+            raise ValueError(f"Invalid 12h time: {raw}")
+        if ap == "AM":
+            hh = 0 if hh == 12 else hh
+        else:
+            hh = 12 if hh == 12 else hh + 12
+        return hh * 60 + mm
+    m24 = re.match(r"^(\d{1,2}):(\d{2})$", s)
+    if m24:
+        hh, mm = int(m24.group(1)), int(m24.group(2))
+        if not (0 <= hh <= 23 and 0 <= mm <= 59):
+            raise ValueError(f"Invalid 24h time: {raw}")
+        return hh * 60 + mm
+    raise ValueError(f"Unsupported time format '{raw}'. Use HH:MM or HH:MM AM/PM.")
+
+
+def minutes_to_hhmm(mins: int) -> str:
+    m = int(mins) % 1440
+    return f"{m // 60:02d}:{m % 60:02d}"
+
+
+def minutes_to_ampm(mins: int) -> str:
+    m = int(mins) % 1440
+    h24, mm = m // 60, m % 60
+    ap = "AM" if h24 < 12 else "PM"
+    h12 = h24 % 12
+    if h12 == 0:
+        h12 = 12
+    return f"{h12}:{mm:02d} {ap}"
+
+
+def _next_occurrence_bdt(now_bdt: datetime, target_min: int) -> datetime:
+    hh, mm = (int(target_min) % 1440) // 60, int(target_min) % 60
+    cand = now_bdt.replace(hour=hh, minute=mm, second=0, microsecond=0)
+    if cand <= now_bdt:
+        cand += timedelta(days=1)
+    return cand
+
+
+def compute_schedule_status(
+    mode: str,
+    start_min: int = 600,
+    end_min: int = 1320,
+    now_bdt: Optional[datetime] = None,
+) -> Dict[str, Any]:
+    norm_mode = settings.normalize_mode(mode)
+    s_min = int(start_min) % 1440
+    e_min = int(end_min) % 1440
+    if s_min == e_min:
+        s_min, e_min = 600, 1320
+
+    now = now_bdt if now_bdt is not None else datetime.now(BDT)
+    cur_min = now.hour * 60 + now.minute
+
+    if s_min < e_min:
+        in_active = s_min <= cur_min < e_min
+    else:
+        # Overnight or midnight-end window (e.g. 12:00 PM [720] -> 12:00 AM [0])
+        in_active = (cur_min >= s_min) or (cur_min < e_min)
+
+    start_lbl = minutes_to_ampm(s_min)
+    end_lbl = minutes_to_ampm(e_min)
+    win_lbl = f"{start_lbl}–{end_lbl}"
+
+    if norm_mode != "SCHEDULED_10_22":
+        return {
+            "mode": norm_mode,
+            "is_scheduled": False,
+            "start_min": s_min,
+            "end_min": e_min,
+            "start_hhmm": minutes_to_hhmm(s_min),
+            "end_hhmm": minutes_to_hhmm(e_min),
+            "start_label": start_lbl,
+            "end_label": end_lbl,
+            "window_label": win_lbl,
+            "in_active_window": True,
+            "should_sleep": False,
+            "next_event": "NONE",
+            "next_event_iso": None,
+            "next_event_label": None,
+            "seconds_until_next": None,
+        }
+
+    # 2-minute pre-wake grace window right before start_min so RTC wake isn't re-slept
+    wake_dt = _next_occurrence_bdt(now, s_min)
+    sec_to_wake = int((wake_dt - now).total_seconds())
+    in_pre_wake_grace = (not in_active) and (0 < sec_to_wake <= 120)
+
+    if in_active or in_pre_wake_grace:
+        sleep_dt = _next_occurrence_bdt(now, e_min)
+        sec_until = max(0, int((sleep_dt - now).total_seconds()))
+        return {
+            "mode": norm_mode,
+            "is_scheduled": True,
+            "start_min": s_min,
+            "end_min": e_min,
+            "start_hhmm": minutes_to_hhmm(s_min),
+            "end_hhmm": minutes_to_hhmm(e_min),
+            "start_label": start_lbl,
+            "end_label": end_lbl,
+            "window_label": win_lbl,
+            "in_active_window": True,
+            "should_sleep": False,
+            "next_event": "SLEEP",
+            "next_event_iso": sleep_dt.isoformat(),
+            "next_event_label": end_lbl,
+            "seconds_until_next": sec_until,
+        }
+
+    return {
+        "mode": norm_mode,
+        "is_scheduled": True,
+        "start_min": s_min,
+        "end_min": e_min,
+        "start_hhmm": minutes_to_hhmm(s_min),
+        "end_hhmm": minutes_to_hhmm(e_min),
+        "start_label": start_lbl,
+        "end_label": end_lbl,
+        "window_label": win_lbl,
+        "in_active_window": False,
+        "should_sleep": True,
+        "next_event": "WAKE",
+        "next_event_iso": wake_dt.isoformat(),
+        "next_event_label": start_lbl,
+        "seconds_until_next": max(0, sec_to_wake),
+    }
 
 
 class ServiceRegisterRequest(BaseModel):
@@ -39,6 +181,8 @@ def get_vps_state() -> Dict[str, Any]:
                 "charging": None,
                 "conservation_mode": None,
                 "uptime_seconds": 0,
+                "schedule_start_min": 600,
+                "schedule_end_min": 1320,
                 "updated_at": datetime.now(timezone.utc).isoformat(),
             }
         data = dict(row)
@@ -49,7 +193,38 @@ def get_vps_state() -> Dict[str, Any]:
         data["conservation_mode"] = (
             None if data["conservation_mode"] is None else bool(data["conservation_mode"])
         )
+        data["schedule_start_min"] = int(data.get("schedule_start_min") if data.get("schedule_start_min") is not None else 600) % 1440
+        data["schedule_end_min"] = int(data.get("schedule_end_min") if data.get("schedule_end_min") is not None else 1320) % 1440
         return data
+
+
+def get_schedule_window() -> Dict[str, Any]:
+    st = get_vps_state()
+    return compute_schedule_status(
+        mode=st.get("mode", "SCHEDULED_10_22"),
+        start_min=int(st.get("schedule_start_min", 600)),
+        end_min=int(st.get("schedule_end_min", 1320)),
+    )
+
+
+def set_schedule_window(start_min: int, end_min: int, switch_to_scheduled: bool = False) -> Dict[str, Any]:
+    s_min = int(start_min) % 1440
+    e_min = int(end_min) % 1440
+    if s_min == e_min:
+        raise ValueError("Start time and End time cannot be identical. Use Full 24/7 mode for 24-hour uptime.")
+    now_iso = datetime.now(timezone.utc).isoformat()
+    with get_connection() as conn:
+        if switch_to_scheduled:
+            conn.execute(
+                "UPDATE vps_state SET schedule_start_min = ?, schedule_end_min = ?, mode = 'SCHEDULED_10_22', updated_at = ? WHERE id = 1",
+                (s_min, e_min, now_iso),
+            )
+        else:
+            conn.execute(
+                "UPDATE vps_state SET schedule_start_min = ?, schedule_end_min = ?, updated_at = ? WHERE id = 1",
+                (s_min, e_min, now_iso),
+            )
+    return get_schedule_window()
 
 
 def upsert_vps_state(

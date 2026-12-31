@@ -4,7 +4,7 @@ from typing import Any, Dict, Optional
 from core.config import settings
 from core.logger import core_log_buffer
 from models import core_model
-from models.core_model import ModeUpdateRequest, ServiceRegisterRequest
+from models.core_model import ModeUpdateRequest, ScheduleUpdateRequest, ServiceRegisterRequest
 from services.power_service import power_service
 from services.supervisor_service import supervisor_service
 
@@ -48,6 +48,11 @@ def get_snapshot() -> Dict[str, Any]:
     services_snap = supervisor_service.get_all_services_snapshot()
     downtime_logs = core_model.get_downtime_logs(limit=10)
     logs = get_logs(source="all", level="all", limit=100)["data"]
+    schedule = core_model.compute_schedule_status(
+        mode=state.get("mode", "SCHEDULED_10_22"),
+        start_min=int(state.get("schedule_start_min", 600)),
+        end_min=int(state.get("schedule_end_min", 1320)),
+    )
 
     return {
         "success": True,
@@ -57,6 +62,7 @@ def get_snapshot() -> Dict[str, Any]:
             "vps_status": state.get("status", "ONLINE"),
             "state_code": meta.get("state_code", "ACTIVE"),
             "vps_mode": state.get("mode", "SCHEDULED_10_22"),
+            "schedule": schedule,
             "lid_state": meta.get("lid_state", "UNKNOWN"),
             "power": power,
             "system_health": system_health,
@@ -72,10 +78,29 @@ def get_snapshot() -> Dict[str, Any]:
 def update_mode(req: ModeUpdateRequest) -> Dict[str, Any]:
     try:
         state = core_model.set_vps_mode(req.mode)
+        sched = core_model.get_schedule_window()
         return {
             "success": True,
-            "data": {"mode": state["mode"]},
+            "data": {"mode": state["mode"], "schedule": sched},
             "message": f"VPS mode set to {state['mode']}",
+        }
+    except Exception as exc:
+        return {"success": False, "data": None, "message": str(exc)}
+
+
+def update_schedule(req: ScheduleUpdateRequest) -> Dict[str, Any]:
+    try:
+        start_min = core_model.parse_time_to_minutes(req.start_time)
+        end_min = core_model.parse_time_to_minutes(req.end_time)
+        sched = core_model.set_schedule_window(
+            start_min,
+            end_min,
+            switch_to_scheduled=bool(req.switch_to_scheduled),
+        )
+        return {
+            "success": True,
+            "data": sched,
+            "message": f"Schedule updated to {sched['window_label']} BDT",
         }
     except Exception as exc:
         return {"success": False, "data": None, "message": str(exc)}

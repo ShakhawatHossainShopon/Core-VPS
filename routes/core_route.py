@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Query
 from controllers import core_controller
-from models.core_model import ModeUpdateRequest, ServiceRegisterRequest
+from models.core_model import ModeUpdateRequest, ScheduleUpdateRequest, ServiceRegisterRequest
 
 router = APIRouter(prefix="/api/core", tags=["Core VPS"])
 
@@ -18,6 +18,11 @@ def snapshot():
 @router.post("/mode")
 def update_mode(req: ModeUpdateRequest):
     return core_controller.update_mode(req)
+
+
+@router.post("/schedule")
+def update_schedule(req: ScheduleUpdateRequest):
+    return core_controller.update_schedule(req)
 
 
 @router.get("/services")

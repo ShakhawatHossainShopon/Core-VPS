@@ -51,6 +51,74 @@
     <!-- Toast -->
     <div id="toast" class="hidden rounded-xl px-4 py-3 text-sm font-medium border shadow-sm"></div>
 
+    <!-- Schedule Window & Live Sleep/Wake Countdown Control Bar -->
+    <section class="bg-white border border-slate-200/90 rounded-2xl shadow-sm px-5 py-3.5 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2.5 min-w-0">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Schedule Control</span>
+          <span id="sched-window-pill" class="px-2.5 py-1 text-xs font-semibold rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 mono">10:00 AM–10:00 PM BDT</span>
+          <span id="sched-countdown-pill" class="px-3 py-1 text-xs font-bold rounded-full bg-amber-50 text-amber-800 border border-amber-200 mono">Calculating countdown...</span>
+          <span id="sched-target-note" class="text-xs text-slate-500 mono"></span>
+        </div>
+        <button type="button" id="btn-toggle-sched-edit" onclick="toggleScheduleEditor()" class="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 transition">
+          Edit Schedule ▾
+        </button>
+      </div>
+
+      <div id="sched-editor-panel" class="hidden pt-3 border-t border-slate-100 flex flex-col lg:flex-row lg:items-end justify-between gap-3">
+        <div class="flex flex-wrap items-end gap-4">
+          <div>
+            <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Start / Wake Time (BDT)</label>
+            <div class="inline-flex items-center gap-1.5">
+              <select id="sched-start-hr" class="border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-semibold mono bg-white text-slate-800">
+                <option value="1">01</option><option value="2">02</option><option value="3">03</option><option value="4">04</option>
+                <option value="5">05</option><option value="6">06</option><option value="7">07</option><option value="8">08</option>
+                <option value="9">09</option><option value="10" selected>10</option><option value="11">11</option><option value="12">12</option>
+              </select>
+              <span class="font-bold text-slate-400">:</span>
+              <select id="sched-start-min" class="border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-semibold mono bg-white text-slate-800">
+                <option value="00" selected>00</option><option value="15">15</option><option value="30">30</option><option value="45">45</option>
+              </select>
+              <select id="sched-start-ap" class="border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-bold mono bg-slate-50 text-slate-800">
+                <option value="AM" selected>AM</option><option value="PM">PM</option>
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">End / Sleep Time (BDT)</label>
+            <div class="inline-flex items-center gap-1.5">
+              <select id="sched-end-hr" class="border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-semibold mono bg-white text-slate-800">
+                <option value="1">01</option><option value="2">02</option><option value="3">03</option><option value="4">04</option>
+                <option value="5">05</option><option value="6">06</option><option value="7">07</option><option value="8">08</option>
+                <option value="9">09</option><option value="10" selected>10</option><option value="11">11</option><option value="12">12</option>
+              </select>
+              <span class="font-bold text-slate-400">:</span>
+              <select id="sched-end-min" class="border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-semibold mono bg-white text-slate-800">
+                <option value="00" selected>00</option><option value="15">15</option><option value="30">30</option><option value="45">45</option>
+              </select>
+              <select id="sched-end-ap" class="border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-bold mono bg-slate-50 text-slate-800">
+                <option value="AM">AM</option><option value="PM" selected>PM</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-1.5 pb-0.5">
+            <span class="text-[11px] text-slate-400 font-semibold mr-0.5">Presets:</span>
+            <button type="button" onclick="applySchedulePreset('10:00 AM','10:00 PM')" class="px-2 py-1 text-[11px] font-semibold rounded-md border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700">10 AM–10 PM</button>
+            <button type="button" onclick="applySchedulePreset('12:00 PM','12:00 AM')" class="px-2 py-1 text-[11px] font-semibold rounded-md border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700">12 PM–12 AM</button>
+            <button type="button" onclick="applySchedulePreset('9:00 AM','11:00 PM')" class="px-2 py-1 text-[11px] font-semibold rounded-md border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700">9 AM–11 PM</button>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 shrink-0">
+          <button type="button" id="btn-save-schedule" onclick="saveSchedule(this)" class="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition disabled:opacity-60">
+            Save Schedule
+          </button>
+        </div>
+      </div>
+    </section>
+
     <!-- Hardware & Power Health KPI Grid -->
     <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
       <div class="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-sm">
@@ -326,12 +394,17 @@
       statusDot.className = isOnline ? 'w-3.5 h-3.5 rounded-full bg-emerald-500 animate-pulse' : 'w-3.5 h-3.5 rounded-full bg-amber-500';
 
       const mode = data.vps_mode || 'SCHEDULED_10_22';
-      document.getElementById('btn-mode-scheduled').className = mode === 'SCHEDULED_10_22'
+      const sched = data.schedule || null;
+      const schedBtn = document.getElementById('btn-mode-scheduled');
+      schedBtn.textContent = `Scheduled (${(sched && sched.window_label) || '10:00 AM–10:00 PM'})`;
+      schedBtn.className = mode === 'SCHEDULED_10_22'
         ? 'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-white text-indigo-700 shadow-sm transition disabled:opacity-60'
         : 'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition disabled:opacity-60';
       document.getElementById('btn-mode-full').className = mode === 'FULL_24_7'
         ? 'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-white text-indigo-700 shadow-sm transition disabled:opacity-60'
         : 'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition disabled:opacity-60';
+
+      renderScheduleBar(sched, mode);
 
       const p = data.power || {};
       const h = data.system_health || {};
@@ -585,8 +658,146 @@
       }
     }
 
+    let latestSchedule = null;
+    let scheduleEditorInitialized = false;
+
+    function fmtCountdown(totalSec) {
+      const s = Math.max(0, Math.floor(Number(totalSec || 0)));
+      const hh = String(Math.floor(s / 3600)).padStart(2, '0');
+      const mm = String(Math.floor((s % 3600) / 60)).padStart(2, '0');
+      const ss = String(s % 60).padStart(2, '0');
+      return `${hh}h ${mm}m ${ss}s`;
+    }
+
+    function setPickerFromMinutes(prefix, mins) {
+      const m = ((Number(mins) || 0) % 1440 + 1440) % 1440;
+      const h24 = Math.floor(m / 60);
+      const mm = m % 60;
+      const ap = h24 < 12 ? 'AM' : 'PM';
+      const h12 = (h24 % 12) || 12;
+      const hrEl = document.getElementById(`sched-${prefix}-hr`);
+      const minEl = document.getElementById(`sched-${prefix}-min`);
+      const apEl = document.getElementById(`sched-${prefix}-ap`);
+      if (hrEl) hrEl.value = String(h12);
+      if (minEl) {
+        const mmStr = String(mm).padStart(2, '0');
+        if (!Array.from(minEl.options).some((o) => o.value === mmStr)) {
+          const opt = document.createElement('option');
+          opt.value = mmStr;
+          opt.textContent = mmStr;
+          minEl.appendChild(opt);
+        }
+        minEl.value = mmStr;
+      }
+      if (apEl) apEl.value = ap;
+    }
+
+    function readPickerTime(prefix) {
+      const hr = document.getElementById(`sched-${prefix}-hr`).value;
+      const min = document.getElementById(`sched-${prefix}-min`).value;
+      const ap = document.getElementById(`sched-${prefix}-ap`).value;
+      return `${hr}:${min} ${ap}`;
+    }
+
+    function toggleScheduleEditor() {
+      const panel = document.getElementById('sched-editor-panel');
+      const btn = document.getElementById('btn-toggle-sched-edit');
+      const hidden = panel.classList.toggle('hidden');
+      btn.textContent = hidden ? 'Edit Schedule ▾' : 'Edit Schedule ▴';
+      if (!hidden && latestSchedule) {
+        setPickerFromMinutes('start', latestSchedule.start_min);
+        setPickerFromMinutes('end', latestSchedule.end_min);
+      }
+    }
+
+    function applySchedulePreset(startStr, endStr) {
+      const parsePart = (str) => {
+        const m = String(str).trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
+        return m ? { h: m[1], m: m[2], ap: m[3].toUpperCase() } : null;
+      };
+      const s = parsePart(startStr);
+      const e = parsePart(endStr);
+      if (s) {
+        document.getElementById('sched-start-hr').value = String(Number(s.h));
+        document.getElementById('sched-start-min').value = s.m;
+        document.getElementById('sched-start-ap').value = s.ap;
+      }
+      if (e) {
+        document.getElementById('sched-end-hr').value = String(Number(e.h));
+        document.getElementById('sched-end-min').value = e.m;
+        document.getElementById('sched-end-ap').value = e.ap;
+      }
+    }
+
+    function tickScheduleCountdown() {
+      const pill = document.getElementById('sched-countdown-pill');
+      const note = document.getElementById('sched-target-note');
+      if (!pill || !latestSchedule) return;
+      if (!latestSchedule.is_scheduled || latestSchedule.next_event === 'NONE') {
+        pill.textContent = '24/7 Active · No Scheduled Sleep';
+        pill.className = 'px-3 py-1 text-xs font-bold rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 mono';
+        if (note) note.textContent = '';
+        return;
+      }
+      const targetMs = latestSchedule.next_event_iso ? Date.parse(latestSchedule.next_event_iso) : NaN;
+      const remSec = Number.isFinite(targetMs)
+        ? Math.max(0, Math.floor((targetMs - Date.now()) / 1000))
+        : Math.max(0, Number(latestSchedule.seconds_until_next || 0));
+      if (latestSchedule.next_event === 'SLEEP') {
+        pill.textContent = `Sleeping in ${fmtCountdown(remSec)}`;
+        pill.className = 'px-3 py-1 text-xs font-bold rounded-full bg-amber-50 text-amber-800 border border-amber-200 mono';
+        if (note) note.textContent = `Sleep at ${latestSchedule.next_event_label} BDT`;
+      } else {
+        pill.textContent = `Waking in ${fmtCountdown(remSec)}`;
+        pill.className = 'px-3 py-1 text-xs font-bold rounded-full bg-violet-50 text-violet-700 border border-violet-200 mono';
+        if (note) note.textContent = `Wake at ${latestSchedule.next_event_label} BDT`;
+      }
+    }
+
+    function renderScheduleBar(sched, mode) {
+      if (!sched) return;
+      latestSchedule = sched;
+      const winPill = document.getElementById('sched-window-pill');
+      if (winPill) {
+        winPill.textContent = mode === 'FULL_24_7'
+          ? `Saved Window: ${sched.window_label} BDT`
+          : `Active: ${sched.window_label} BDT`;
+      }
+      if (!scheduleEditorInitialized) {
+        scheduleEditorInitialized = true;
+        setPickerFromMinutes('start', sched.start_min);
+        setPickerFromMinutes('end', sched.end_min);
+      }
+      tickScheduleCountdown();
+    }
+
+    async function saveSchedule(btn) {
+      const start_time = readPickerTime('start');
+      const end_time = readPickerTime('end');
+      const restore = setBtnLoading(btn, 'Saving...');
+      try {
+        const res = await fetchJson('/api/core/schedule', {
+          method: 'POST',
+          body: JSON.stringify({ start_time, end_time, switch_to_scheduled: true })
+        });
+        showToast(res.message || `Schedule saved (${start_time}–${end_time})`);
+        const panel = document.getElementById('sched-editor-panel');
+        const tbtn = document.getElementById('btn-toggle-sched-edit');
+        if (panel && !panel.classList.contains('hidden')) {
+          panel.classList.add('hidden');
+          if (tbtn) tbtn.textContent = 'Edit Schedule ▾';
+        }
+        await refreshAll(false);
+      } catch (e) {
+        showToast(`Schedule save failed: ${e.message}`, true);
+      } finally {
+        restore();
+      }
+    }
+
     refreshAll(false);
     setInterval(() => refreshAll(false), 5000);
+    setInterval(tickScheduleCountdown, 1000);
   </script>
 </body>
 </html>

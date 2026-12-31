@@ -70,10 +70,20 @@ def init_db() -> None:
                 charging INTEGER,
                 conservation_mode INTEGER,
                 uptime_seconds INTEGER DEFAULT 0,
+                schedule_start_min INTEGER NOT NULL DEFAULT 600,
+                schedule_end_min INTEGER NOT NULL DEFAULT 1320,
                 updated_at TEXT NOT NULL
             )
             """
         )
+        # Idempotent migration for existing core_vps.db files
+        existing_cols = {
+            r["name"] for r in conn.execute("PRAGMA table_info(vps_state)").fetchall()
+        }
+        if "schedule_start_min" not in existing_cols:
+            conn.execute("ALTER TABLE vps_state ADD COLUMN schedule_start_min INTEGER NOT NULL DEFAULT 600")
+        if "schedule_end_min" not in existing_cols:
+            conn.execute("ALTER TABLE vps_state ADD COLUMN schedule_end_min INTEGER NOT NULL DEFAULT 1320")
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS downtime_logs (

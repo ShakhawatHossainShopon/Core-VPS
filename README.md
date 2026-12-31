@@ -1,4 +1,4 @@
-# Core-VPS (`v2.0.0`)
+# Core-VPS (`v2.1.0`)
 
 Standalone **Universal Personal VPS Core** for Windows 10/11 64-bit. Decouples laptop hardware/power/lid/RTC/sleep supervision from individual applications so one universal supervisor hosts:
 - `trading_engine` (`C:\mt5-vps`, Priority `1`, Port `5000`)
@@ -6,6 +6,9 @@ Standalone **Universal Personal VPS Core** for Windows 10/11 64-bit. Decouples l
 - `ponnostack_store_agent` (`C:\ponnostack-store-agent`, Priority `20`, Port `5070`)
 
 ## Changelog
+- **`v2.1.0` (Feature — Custom AM/PM Schedule + Live Sleep/Wake Countdown):**
+  - Added customizable `schedule_start_min` / `schedule_end_min` columns in `core_vps.db` (`vps_state`, default `10:00 AM–10:00 PM BDT`), `POST /api/core/schedule`, and full daytime + overnight/midnight-crossing window support (`12:00 PM–12:00 AM`, etc.) in `models/core_model.py` & `sentinel.py`.
+  - Added Schedule Control bar in `dashboard/index.html` with a live 1-second ticking **`Sleeping in HHh MMm SSs`** / **`Waking in HHh MMm SSs`** countdown (or `24/7 Active · No Scheduled Sleep`) plus a collapsible **`Edit Schedule ▾`** AM/PM picker with quick presets.
 - **`v2.0.0` (Major Release — 1-Click `Pull & Restart` + Terminal Logging):**
   - Added `supervisor_service.pull_and_restart_service()` & `pull_and_restart_all()` (`POST /api/core/services/{service_id|all}/pull_restart`) running `git pull --ff-only` inside each agent's `work_dir`, streaming git output directly to the Core-VPS Dashboard Terminal (`service_logs` + `core_log_buffer`), and cleanly restarting the service.
   - Added **`Pull & Restart`** buttons on every agent row and **`Pull & Restart All`** on the Managed Services header with loading spinners and immediate terminal log refresh (`dashboard/index.html`).

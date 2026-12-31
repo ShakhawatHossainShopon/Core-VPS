@@ -488,18 +488,29 @@ class CoreVpsSentinel:
             except Exception:
                 pass
 
-    # --- Schedule Window (10:00 AM - 10:00 PM BDT) ---
+    # --- Schedule Window (Custom BDT Start–End Time from core_vps.db) ---
     def should_night_sleep(self, mode: str) -> Tuple[bool, Optional[datetime]]:
         if settings.normalize_mode(mode) != "SCHEDULED_10_22":
             return False, None
+        st = core_model.get_vps_state()
         now_bdt = datetime.now(BDT)
-        if now_bdt.hour >= 22:
-            next_wake = (now_bdt + timedelta(days=1)).replace(hour=9, minute=59, second=0, microsecond=0)
-            return True, next_wake
-        if now_bdt.hour < 9 or (now_bdt.hour == 9 and now_bdt.minute < 58):
-            next_wake = now_bdt.replace(hour=9, minute=59, second=0, microsecond=0)
-            return True, next_wake
-        return False, None
+        sched = core_model.compute_schedule_status(
+            mode=mode,
+            start_min=int(st.get("schedule_start_min", 600)),
+            end_min=int(st.get("schedule_end_min", 1320)),
+            now_bdt=now_bdt,
+        )
+        if not sched.get("should_sleep"):
+            return False, None
+        next_iso = sched.get("next_event_iso")
+        if not next_iso:
+            return False, None
+        exact_wake = datetime.fromisoformat(next_iso)
+        # Wake 1 minute early so services are ready right at Start Time
+        next_wake = exact_wake - timedelta(minutes=1)
+        if next_wake <= now_bdt:
+            return False, None
+        return True, next_wake
 
     def handle_night_sleep(self, next_wake_bdt: datetime) -> None:
         self.capture_current_ssid()
