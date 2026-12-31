@@ -404,10 +404,41 @@ def update_sentinel_meta(
 
 
 # ---------- Services Registry & Service Logs ----------
+# Hardcoded per-agent Default Startup Policy (v2.2.0):
+# - trading_engine (mt5-vps) -> Default ON (auto-starts on boot/restart)
+# - ponnostack_agent & ponnostack_store_agent -> Default OFF (manual start only)
+DEFAULT_STARTUP_POLICY: Dict[str, bool] = {
+    "trading_engine": True,
+    "ponnostack_agent": False,
+    "ponnostack_store_agent": False,
+}
+
+SERVICE_ID_ALIASES: Dict[str, str] = {
+    "mt5-vps": "trading_engine",
+    "mt5_vps": "trading_engine",
+    "trading-engine": "trading_engine",
+    "ponnostack-agent": "ponnostack_agent",
+    "ponnostack-store-agent": "ponnostack_store_agent",
+}
+
+
+def resolve_service_id(service_id: str) -> str:
+    raw = (service_id or "").strip().lower()
+    return SERVICE_ID_ALIASES.get(raw, raw)
+
+
+def get_default_enabled(service_id: str) -> bool:
+    canonical = resolve_service_id(service_id)
+    if canonical in DEFAULT_STARTUP_POLICY:
+        return bool(DEFAULT_STARTUP_POLICY[canonical])
+    return True
+
+
 def _normalize_service_row(row: Any) -> Dict[str, Any]:
     d = dict(row)
     d["auto_restart"] = bool(d.get("auto_restart"))
     d["enabled"] = bool(d.get("enabled"))
+    d["default_enabled"] = get_default_enabled(d["service_id"])
     d["priority_order"] = int(d.get("priority_order") or 50)
     d["local_port"] = int(d["local_port"]) if d.get("local_port") is not None else None
     d["pid"] = int(d["pid"]) if d.get("pid") is not None else None
@@ -423,10 +454,16 @@ def list_services() -> List[Dict[str, Any]]:
 
 
 def get_service(service_id: str) -> Optional[Dict[str, Any]]:
+    raw = (service_id or "").strip()
+    canonical = resolve_service_id(raw)
     with get_connection() as conn:
         row = conn.execute(
-            "SELECT * FROM services_registry WHERE service_id = ?", (service_id.strip(),)
+            "SELECT * FROM services_registry WHERE service_id = ?", (raw,)
         ).fetchone()
+        if not row and canonical != raw:
+            row = conn.execute(
+                "SELECT * FROM services_registry WHERE service_id = ?", (canonical,)
+            ).fetchone()
         return _normalize_service_row(row) if row else None
 
 
@@ -486,6 +523,7 @@ def update_service_runtime(
     cur = get_service(service_id)
     if not cur:
         return None
+    canonical_id = cur["service_id"]
     now_iso = datetime.now(timezone.utc).isoformat()
     new_status = status if status is not None else cur["status"]
     new_pid = cur["pid"] if pid is ... else pid
@@ -499,9 +537,9 @@ def update_service_runtime(
             SET status = ?, pid = ?, last_started_at = ?, last_error = ?, enabled = ?, updated_at = ?
             WHERE service_id = ?
             """,
-            (new_status, new_pid, new_started, new_err, new_enabled, now_iso, service_id),
+            (new_status, new_pid, new_started, new_err, new_enabled, now_iso, canonical_id),
         )
-    return get_service(service_id)
+    return get_service(canonical_id)
 
 
 def add_service_log(service_id: str, level: str, message: str) -> None:

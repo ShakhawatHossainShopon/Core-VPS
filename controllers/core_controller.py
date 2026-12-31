@@ -128,21 +128,24 @@ def register_service(req: ServiceRegisterRequest) -> Dict[str, Any]:
 
 def service_action(service_id: str, action: str) -> Dict[str, Any]:
     act = (action or "").strip().lower()
-    if service_id == "all" and act in ("pull_restart", "pull-restart", "pull_and_restart"):
+    raw_id = (service_id or "").strip()
+    if raw_id == "all" and act in ("pull_restart", "pull-restart", "pull_and_restart"):
         ok, msg = supervisor_service.pull_and_restart_all()
-        return {"success": ok, "data": core_model.list_services(), "message": msg}
+        return {"success": ok, "data": supervisor_service.get_all_services_snapshot(), "message": msg}
+
+    canonical_id = core_model.resolve_service_id(raw_id)
     if act == "start":
-        ok, msg = supervisor_service.start_service(service_id, enable_if_disabled=True)
+        ok, msg = supervisor_service.start_service(canonical_id, enable_if_disabled=True)
     elif act == "stop":
-        ok, msg = supervisor_service.stop_service(service_id, disable=True)
+        ok, msg = supervisor_service.stop_service(canonical_id, disable=True)
     elif act == "restart":
-        ok, msg = supervisor_service.restart_service(service_id)
+        ok, msg = supervisor_service.restart_service(canonical_id)
     elif act in ("pull_restart", "pull-restart", "pull_and_restart"):
-        ok, msg = supervisor_service.pull_and_restart_service(service_id)
+        ok, msg = supervisor_service.pull_and_restart_service(canonical_id)
     else:
         return {"success": False, "data": None, "message": f"Unsupported action '{action}'"}
-    svc = core_model.get_service(service_id)
-    return {"success": ok, "data": svc, "message": msg}
+    svc_snap = supervisor_service.get_service_snapshot(canonical_id)
+    return {"success": ok, "data": svc_snap, "message": msg}
 
 
 def get_logs(

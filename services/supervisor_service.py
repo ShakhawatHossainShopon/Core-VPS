@@ -34,27 +34,71 @@ class ServiceSupervisor:
         settings.SERVICE_LOG_DIR.mkdir(parents=True, exist_ok=True)
         return settings.SERVICE_LOG_DIR / f"{service_id}.log"
 
+    def _find_listening_process(self, local_port: Optional[int]) -> Optional[psutil.Process]:
+        if not local_port or int(local_port) <= 0:
+            return None
+        target_port = int(local_port)
+        try:
+            for conn in psutil.net_connections(kind="inet"):
+                if (
+                    conn.status == psutil.CONN_LISTEN
+                    and conn.laddr
+                    and conn.laddr.port == target_port
+                    and conn.pid
+                ):
+                    try:
+                        p = psutil.Process(int(conn.pid))
+                        if p.is_running() and p.status() != psutil.STATUS_ZOMBIE:
+                            return p
+                    except (psutil.NoSuchProcess, psutil.AccessDenied, ValueError):
+                        continue
+        except (psutil.AccessDenied, Exception):
+            pass
+        return None
+
+    def _matches_process_tokens(self, proc: psutil.Process, match_expr: str) -> bool:
+        expr = (match_expr or "").strip().lower()
+        if not expr:
+            return True
+        tokens = [t.strip() for t in expr.split("|") if t.strip()]
+        if not tokens:
+            return True
+        try:
+            name = (proc.name() or "").lower()
+            cmdline = " ".join(proc.cmdline() or []).lower()
+            haystack = f"{name} {cmdline}"
+            return all(tok in haystack for tok in tokens)
+        except (psutil.NoSuchProcess, psutil.AccessDenied):
+            return False
+
     def _find_matching_process(self, svc: Dict[str, Any]) -> Optional[psutil.Process]:
         sid = svc["service_id"]
         proc = self._procs.get(sid)
         if proc is not None and proc.poll() is None:
             try:
                 p = psutil.Process(proc.pid)
-                if p.is_running():
+                if p.is_running() and p.status() != psutil.STATUS_ZOMBIE:
                     return p
             except (psutil.NoSuchProcess, psutil.AccessDenied):
                 pass
 
+        # Prefer the process actively listening on this service's dedicated local_port
+        # (handles Windows venv launcher -> child python.exe seamlessly).
+        port_proc = self._find_listening_process(svc.get("local_port"))
+        if port_proc is not None:
+            return port_proc
+
+        match_expr = (svc.get("process_match") or "").strip().lower()
         saved_pid = svc.get("pid")
         if saved_pid:
             try:
                 p = psutil.Process(int(saved_pid))
                 if p.is_running() and p.status() != psutil.STATUS_ZOMBIE:
-                    return p
+                    if not match_expr or self._matches_process_tokens(p, match_expr):
+                        return p
             except (psutil.NoSuchProcess, psutil.AccessDenied, ValueError):
                 pass
 
-        match_expr = (svc.get("process_match") or "").strip().lower()
         if match_expr:
             tokens = [t.strip() for t in match_expr.split("|") if t.strip()]
             for p in psutil.process_iter(["pid", "name", "cmdline"]):
@@ -67,6 +111,34 @@ class ServiceSupervisor:
                 except (psutil.NoSuchProcess, psutil.AccessDenied):
                     continue
         return None
+
+    def _terminate_process_tree(self, proc: psutil.Process) -> bool:
+        """Cleanly terminate a process and its direct/descendant children (scoped strictly to this PID tree)."""
+        stopped_any = False
+        targets: List[psutil.Process] = []
+        try:
+            targets.extend(proc.children(recursive=True))
+        except (psutil.NoSuchProcess, psutil.AccessDenied):
+            pass
+        targets.append(proc)
+
+        for p in targets:
+            try:
+                if p.is_running():
+                    p.terminate()
+                    stopped_any = True
+            except (psutil.NoSuchProcess, psutil.AccessDenied):
+                continue
+
+        _, alive = psutil.wait_procs(targets, timeout=4)
+        for p in alive:
+            try:
+                if p.is_running():
+                    p.kill()
+                    stopped_any = True
+            except (psutil.NoSuchProcess, psutil.AccessDenied):
+                continue
+        return stopped_any
 
     def _probe_health_and_version(self, svc: Dict[str, Any]) -> Tuple[Optional[bool], Optional[str]]:
         ep = (svc.get("health_endpoint") or "").strip()
@@ -159,8 +231,9 @@ class ServiceSupervisor:
             svc = core_model.get_service(service_id)
             if not svc:
                 return False, f"Service '{service_id}' not found"
+            sid = svc["service_id"]
             if enable_if_disabled and not svc["enabled"]:
-                core_model.update_service_runtime(service_id, enabled=True)
+                core_model.update_service_runtime(sid, enabled=True)
                 svc["enabled"] = True
 
             # Check if already healthy or running
@@ -168,13 +241,13 @@ class ServiceSupervisor:
             proc_obj = self._find_matching_process(svc)
             if health is True or proc_obj is not None:
                 pid = proc_obj.pid if proc_obj else svc.get("pid")
-                core_model.update_service_runtime(service_id, status="RUNNING", pid=pid, last_error=None)
+                core_model.update_service_runtime(sid, status="RUNNING", pid=pid, last_error=None)
                 return True, f"{svc['display_name']} is already running (PID={pid})"
 
             if not os.path.isdir(svc["work_dir"]):
                 msg = f"Working directory not found: {svc['work_dir']}"
-                core_model.update_service_runtime(service_id, status="ERROR", last_error=msg)
-                core_model.add_service_log(service_id, "ERROR", msg)
+                core_model.update_service_runtime(sid, status="ERROR", last_error=msg)
+                core_model.add_service_log(sid, "ERROR", msg)
                 return False, msg
 
             self._ensure_trading_prerequisites(svc)
@@ -185,9 +258,9 @@ class ServiceSupervisor:
             except Exception:
                 cmd_parts = svc["start_command"].split()
 
-            log_path = self._service_log_path(service_id)
-            logger.info("Starting service '%s' (priority=%s): %s", service_id, svc["priority_order"], svc["start_command"])
-            core_model.add_service_log(service_id, "INFO", f"Starting service: {svc['start_command']}")
+            log_path = self._service_log_path(sid)
+            logger.info("Starting service '%s' (priority=%s): %s", sid, svc["priority_order"], svc["start_command"])
+            core_model.add_service_log(sid, "INFO", f"Starting service: {svc['start_command']}")
             try:
                 log_fh = open(log_path, "a", encoding="utf-8", buffering=1)
                 proc = subprocess.Popen(
@@ -197,12 +270,12 @@ class ServiceSupervisor:
                     stdout=log_fh,
                     stderr=subprocess.STDOUT,
                 )
-                self._procs[service_id] = proc
+                self._procs[sid] = proc
             except Exception as exc:
-                msg = f"Failed to start {service_id}: {exc}"
+                msg = f"Failed to start {sid}: {exc}"
                 logger.error(msg)
-                core_model.update_service_runtime(service_id, status="ERROR", pid=None, last_error=msg)
-                core_model.add_service_log(service_id, "ERROR", msg)
+                core_model.update_service_runtime(sid, status="ERROR", pid=None, last_error=msg)
+                core_model.add_service_log(sid, "ERROR", msg)
                 return False, msg
 
             now_iso = datetime.now(timezone.utc).isoformat()
@@ -210,20 +283,22 @@ class ServiceSupervisor:
             if svc.get("health_endpoint"):
                 for _ in range(12):
                     if self._check_health(svc) is True:
+                        live_proc = self._find_listening_process(svc.get("local_port"))
+                        live_pid = live_proc.pid if live_proc else proc.pid
                         core_model.update_service_runtime(
-                            service_id, status="RUNNING", pid=proc.pid, last_started_at=now_iso, last_error=None
+                            sid, status="RUNNING", pid=live_pid, last_started_at=now_iso, last_error=None
                         )
-                        core_model.add_service_log(service_id, "INFO", f"Service healthy (PID={proc.pid})")
-                        return True, f"Started {svc['display_name']} (PID={proc.pid})"
+                        core_model.add_service_log(sid, "INFO", f"Service healthy (PID={live_pid})")
+                        return True, f"Started {svc['display_name']} (PID={live_pid})"
                     if proc.poll() is not None:
                         msg = f"Exited prematurely with code {proc.returncode}"
-                        core_model.update_service_runtime(service_id, status="ERROR", pid=None, last_error=msg)
-                        core_model.add_service_log(service_id, "ERROR", msg)
+                        core_model.update_service_runtime(sid, status="ERROR", pid=None, last_error=msg)
+                        core_model.add_service_log(sid, "ERROR", msg)
                         return False, msg
                     time.sleep(1)
 
             core_model.update_service_runtime(
-                service_id, status="RUNNING", pid=proc.pid, last_started_at=now_iso, last_error=None
+                sid, status="RUNNING", pid=proc.pid, last_started_at=now_iso, last_error=None
             )
             return True, f"Launched {svc['display_name']} (PID={proc.pid})"
 
@@ -232,49 +307,83 @@ class ServiceSupervisor:
             svc = core_model.get_service(service_id)
             if not svc:
                 return False, f"Service '{service_id}' not found"
+            sid = svc["service_id"]
 
             stopped_any = False
-            proc_handle = self._procs.pop(service_id, None)
+            proc_handle = self._procs.pop(sid, None)
             if proc_handle is not None and proc_handle.poll() is None:
                 try:
-                    proc_handle.terminate()
-                    proc_handle.wait(timeout=5)
-                    stopped_any = True
-                except Exception:
-                    try:
-                        proc_handle.kill()
+                    p = psutil.Process(proc_handle.pid)
+                    if self._terminate_process_tree(p):
                         stopped_any = True
-                    except Exception:
-                        pass
-
-            # Also terminate any matching OS process (e.g. adopted from prior boot)
-            for _ in range(3):
-                p = self._find_matching_process(svc)
-                if p is None:
-                    break
-                try:
-                    p.terminate()
-                    p.wait(timeout=4)
-                    stopped_any = True
-                except psutil.TimeoutExpired:
-                    try:
-                        p.kill()
-                        stopped_any = True
-                    except Exception:
-                        break
                 except (psutil.NoSuchProcess, psutil.AccessDenied):
-                    break
+                    pass
 
-            if service_id == "trading_engine":
+            # Also terminate any matching OS process (including venv child listening on local_port)
+            seen_pids: set[int] = set()
+            for _ in range(5):
+                p = self._find_matching_process(svc)
+                if p is None or p.pid in seen_pids:
+                    break
+                seen_pids.add(p.pid)
+                if self._terminate_process_tree(p):
+                    stopped_any = True
+                time.sleep(0.2)
+
+            if sid == "trading_engine":
                 self._stop_trading_mt5()
 
-            kwargs: Dict[str, Any] = {"status": "STOPPED", "pid": None}
+            kwargs: Dict[str, Any] = {"status": "STOPPED", "pid": None, "last_error": None}
             if disable:
                 kwargs["enabled"] = False
-            core_model.update_service_runtime(service_id, **kwargs)
-            core_model.add_service_log(service_id, "INFO", "Service stopped cleanly")
-            logger.info("Stopped service '%s' (stopped_any=%s)", service_id, stopped_any)
+            core_model.update_service_runtime(sid, **kwargs)
+            core_model.add_service_log(sid, "INFO", "Service stopped cleanly")
+            logger.info("Stopped service '%s' (stopped_any=%s, disable=%s)", sid, stopped_any, disable)
             return True, f"Stopped {svc['display_name']}"
+
+    def apply_default_startup_policy(self) -> Dict[str, Any]:
+        """
+        Enforce hardcoded per-agent default startup policy on Core-VPS boot/restart:
+          - Default-ON agents (`default_enabled=True`, e.g. `trading_engine`): ensure `enabled=True`
+            without disturbing them if already running.
+          - Default-OFF agents (`default_enabled=False`, e.g. `ponnostack_agent`, `ponnostack_store_agent`):
+            reset `enabled=False` and stop any leftover running instance so they stay STOPPED
+            until manually started.
+        """
+        with self._lock:
+            services = core_model.list_services()
+            default_on: List[str] = []
+            default_off: List[str] = []
+            stopped_on_boot: List[str] = []
+
+            for svc in services:
+                sid = svc["service_id"]
+                is_default_on = bool(svc.get("default_enabled", core_model.get_default_enabled(sid)))
+                if is_default_on:
+                    default_on.append(sid)
+                    if not svc["enabled"]:
+                        core_model.update_service_runtime(sid, enabled=True)
+                        core_model.add_service_log(sid, "INFO", "Default startup policy: ON (auto-start enabled)")
+                else:
+                    default_off.append(sid)
+                    proc_obj = self._find_matching_process(svc)
+                    health = self._check_health(svc)
+                    if proc_obj is not None or health is True or svc["status"] == "RUNNING":
+                        self.stop_service(sid, disable=True)
+                        stopped_on_boot.append(sid)
+                    else:
+                        core_model.update_service_runtime(
+                            sid, status="STOPPED", pid=None, enabled=False, last_error=None
+                        )
+                    core_model.add_service_log(
+                        sid, "INFO", "Default startup policy: OFF (kept STOPPED until manually started)"
+                    )
+
+            return {
+                "default_on": default_on,
+                "default_off": default_off,
+                "stopped_on_boot": stopped_on_boot,
+            }
 
     def restart_service(self, service_id: str) -> Tuple[bool, str]:
         self.stop_service(service_id, disable=False)
@@ -431,6 +540,54 @@ class ServiceSupervisor:
                 continue
         return round(total_rss / (1024 * 1024), 1)
 
+    def _build_service_snapshot(self, svc: Dict[str, Any], now: Optional[float] = None) -> Tuple[Dict[str, Any], bool]:
+        ts = now if now is not None else time.time()
+        proc_obj = self._find_matching_process(svc)
+        health, svc_version = self._probe_health_and_version(svc)
+        is_running = (proc_obj is not None) or (health is True)
+
+        pid = proc_obj.pid if proc_obj else (svc.get("pid") if is_running else None)
+        ram_mb = self._compute_process_tree_rss_mb(proc_obj, svc.get("local_port")) if is_running else None
+        uptime_sec = 0
+        if proc_obj is not None:
+            try:
+                uptime_sec = max(0, int(ts - proc_obj.create_time()))
+            except (psutil.NoSuchProcess, psutil.AccessDenied):
+                pass
+        elif is_running and svc.get("last_started_at"):
+            try:
+                dt = datetime.fromisoformat(str(svc["last_started_at"]).replace("Z", "+00:00"))
+                uptime_sec = max(0, int(ts - dt.timestamp()))
+            except Exception:
+                pass
+
+        if is_running:
+            runtime_status = "RUNNING"
+        else:
+            runtime_status = "ERROR" if svc["status"] == "ERROR" else "STOPPED"
+
+        default_enabled = bool(svc.get("default_enabled", core_model.get_default_enabled(svc["service_id"])))
+        item = {
+            **svc,
+            "default_enabled": default_enabled,
+            "runtime_status": runtime_status,
+            "pid": pid,
+            "ram_mb": ram_mb,
+            "memory_mb": ram_mb,
+            "uptime_seconds": uptime_sec,
+            "health_ok": health,
+            "version": svc_version,
+            "recent_logs": self._tail_service_file_logs(svc["service_id"], limit=15),
+        }
+        return item, is_running
+
+    def get_service_snapshot(self, service_id: str) -> Optional[Dict[str, Any]]:
+        svc = core_model.get_service(service_id)
+        if not svc:
+            return None
+        item, _ = self._build_service_snapshot(svc)
+        return item
+
     def get_all_services_snapshot(self) -> Dict[str, Any]:
         services = core_model.list_services()
         enriched: List[Dict[str, Any]] = []
@@ -438,44 +595,10 @@ class ServiceSupervisor:
         now = time.time()
 
         for svc in services:
-            proc_obj = self._find_matching_process(svc)
-            health, svc_version = self._probe_health_and_version(svc)
-            is_running = (proc_obj is not None) or (health is True)
-
-            pid = proc_obj.pid if proc_obj else (svc.get("pid") if is_running else None)
-            ram_mb = self._compute_process_tree_rss_mb(proc_obj, svc.get("local_port")) if is_running else None
-            uptime_sec = 0
-            if proc_obj is not None:
-                try:
-                    uptime_sec = max(0, int(now - proc_obj.create_time()))
-                except (psutil.NoSuchProcess, psutil.AccessDenied):
-                    pass
-            elif is_running and svc.get("last_started_at"):
-                try:
-                    dt = datetime.fromisoformat(str(svc["last_started_at"]).replace("Z", "+00:00"))
-                    uptime_sec = max(0, int(now - dt.timestamp()))
-                except Exception:
-                    pass
-
+            item, is_running = self._build_service_snapshot(svc, now=now)
             if is_running:
                 running_count += 1
-                runtime_status = "RUNNING"
-            else:
-                runtime_status = "DISABLED" if not svc["enabled"] else (svc["status"] if svc["status"] == "ERROR" else "STOPPED")
-
-            enriched.append(
-                {
-                    **svc,
-                    "runtime_status": runtime_status,
-                    "pid": pid,
-                    "ram_mb": ram_mb,
-                    "memory_mb": ram_mb,
-                    "uptime_seconds": uptime_sec,
-                    "health_ok": health,
-                    "version": svc_version,
-                    "recent_logs": self._tail_service_file_logs(svc["service_id"], limit=15),
-                }
-            )
+            enriched.append(item)
 
         return {
             "total_count": len(enriched),

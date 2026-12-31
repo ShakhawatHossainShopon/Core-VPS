@@ -456,11 +456,15 @@
 
       tbody.innerHTML = list.map(s => {
         const running = s.runtime_status === 'RUNNING';
-        const disabled = !s.enabled;
+        const isErr = s.runtime_status === 'ERROR';
+        const defaultOn = s.default_enabled !== false;
         const badgeClass = running
           ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-          : (disabled ? 'bg-slate-100 text-slate-500 border-slate-200' : 'bg-amber-50 text-amber-700 border-amber-200');
-        const badgeText = running ? 'RUNNING' : (disabled ? 'DISABLED' : (s.runtime_status || 'STOPPED'));
+          : (isErr ? 'bg-rose-50 text-rose-700 border-rose-200' : 'bg-slate-100 text-slate-600 border-slate-200');
+        const badgeText = running ? 'RUNNING' : (s.runtime_status || 'STOPPED');
+        const policyBadge = defaultOn
+          ? '<span class="px-1.5 py-0.5 text-[10px] font-semibold rounded bg-emerald-50 text-emerald-700 border border-emerald-200">Default ON</span>'
+          : '<span class="px-1.5 py-0.5 text-[10px] font-semibold rounded bg-slate-100 text-slate-600 border border-slate-200">Default OFF</span>';
         const verBadge = s.version
           ? `<span class="px-2 py-0.5 text-[11px] font-bold rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 mono">v${esc(s.version)}</span>`
           : '<span class="text-slate-400">—</span>';
@@ -475,7 +479,10 @@
               <div class="flex items-center gap-2">
                 <span class="px-1.5 py-0.5 text-[10px] font-bold rounded bg-indigo-50 text-indigo-700 border border-indigo-200">P${esc(s.priority_order)}</span>
                 <div>
-                  <div class="font-bold text-slate-900">${esc(s.display_name)}</div>
+                  <div class="flex items-center gap-1.5 flex-wrap">
+                    <span class="font-bold text-slate-900">${esc(s.display_name)}</span>
+                    ${policyBadge}
+                  </div>
                   <div class="mono text-[11px] text-slate-400">${esc(s.service_id)} · ${esc(s.owner_app)}</div>
                   ${s.last_error ? `<div class="text-[11px] text-rose-600 font-medium mt-0.5">${esc(s.last_error)}</div>` : ''}
                 </div>

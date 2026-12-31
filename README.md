@@ -1,11 +1,15 @@
-# Core-VPS (`v2.1.0`)
+# Core-VPS (`v2.2.0`)
 
 Standalone **Universal Personal VPS Core** for Windows 10/11 64-bit. Decouples laptop hardware/power/lid/RTC/sleep supervision from individual applications so one universal supervisor hosts:
-- `trading_engine` (`C:\mt5-vps`, Priority `1`, Port `5000`)
-- `ponnostack_agent` (`C:\ponnostack-agent`, Priority `10`, Port `5060`)
-- `ponnostack_store_agent` (`C:\ponnostack-store-agent`, Priority `20`, Port `5070`)
+- `trading_engine` (`C:\mt5-vps`, Priority `1`, Port `5000`, **Default ON**)
+- `ponnostack_agent` (`C:\ponnostack-agent`, Priority `10`, Port `5060`, **Default OFF**)
+- `ponnostack_store_agent` (`C:\ponnostack-store-agent`, Priority `20`, Port `5070`, **Default OFF**)
 
 ## Changelog
+- **`v2.2.0` (Feature — Per-Agent Default Startup Policy & Manual Start/Stop Control):**
+  - Added hardcoded Default Startup Policy (`default_enabled`): `trading_engine` (`mt5-vps`) defaults to `True` (auto-starts on boot/restart), while `ponnostack_agent` and `ponnostack_store_agent` default to `False` (remain `STOPPED` until manually started, and reset to `STOPPED` on next Core-VPS or laptop restart).
+  - Exposed `"default_enabled": true|false` on every service object in `GET /api/core/snapshot` (`data.services.services[]`) and returned full enriched service snapshots from `POST /api/core/services/{service_id}/start` and `/stop` (supporting both canonical underscore IDs and hyphenated aliases).
+  - Upgraded process matching and termination to track dedicated `local_port` listeners and terminate child process trees cleanly without disturbing any other agent (especially `trading_engine`).
 - **`v2.1.0` (Feature — Custom AM/PM Schedule + Live Sleep/Wake Countdown):**
   - Added customizable `schedule_start_min` / `schedule_end_min` columns in `core_vps.db` (`vps_state`, default `10:00 AM–10:00 PM BDT`), `POST /api/core/schedule`, and full daytime + overnight/midnight-crossing window support (`12:00 PM–12:00 AM`, etc.) in `models/core_model.py` & `sentinel.py`.
   - Added Schedule Control bar in `dashboard/index.html` with a live 1-second ticking **`Sleeping in HHh MMm SSs`** / **`Waking in HHh MMm SSs`** countdown (or `24/7 Active · No Scheduled Sleep`) plus a collapsible **`Edit Schedule ▾`** AM/PM picker with quick presets.

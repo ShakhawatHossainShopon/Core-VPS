@@ -670,6 +670,10 @@ class CoreVpsSentinel:
 
     def run_forever(self) -> None:
         init_db()
+        from services.seed_defaults import seed_default_services
+        seed_default_services()
+        policy_summary = supervisor_service.apply_default_startup_policy()
+        logger.info("Applied default startup policy on boot: %s", policy_summary)
         set_awake_execution_state(True)
         start_lid_switch_listener()
         apply_power_locks()

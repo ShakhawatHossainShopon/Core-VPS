@@ -29,7 +29,7 @@ DEFAULT_SERVICES = [
         priority_order=10,
         schedule_policy="FOLLOW_VPS_MODE",
         auto_restart=True,
-        enabled=True,
+        enabled=False,
     ),
     ServiceRegisterRequest(
         service_id="ponnostack_store_agent",
@@ -43,7 +43,7 @@ DEFAULT_SERVICES = [
         priority_order=20,
         schedule_policy="FOLLOW_VPS_MODE",
         auto_restart=True,
-        enabled=True,
+        enabled=False,
     ),
 ]
 
