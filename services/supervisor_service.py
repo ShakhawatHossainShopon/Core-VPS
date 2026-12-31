@@ -140,24 +140,29 @@ class ServiceSupervisor:
                 continue
         return stopped_any
 
-    def _probe_health_and_version(self, svc: Dict[str, Any]) -> Tuple[Optional[bool], Optional[str]]:
+    def _probe_health_and_version(
+        self, svc: Dict[str, Any], *, skip_http: bool = False
+    ) -> Tuple[Optional[bool], Optional[str]]:
         ep = (svc.get("health_endpoint") or "").strip()
         version: Optional[str] = None
         health_ok: Optional[bool] = None
         if ep:
-            try:
-                r = self._http.get(ep, timeout=2)
-                health_ok = r.status_code == 200
-                if health_ok:
-                    body = r.json()
-                    if isinstance(body, dict):
-                        data = body.get("data")
-                        if isinstance(data, dict) and data.get("version"):
-                            version = str(data["version"]).strip()
-                        elif body.get("version"):
-                            version = str(body["version"]).strip()
-            except Exception:
+            if skip_http:
                 health_ok = False
+            else:
+                try:
+                    r = self._http.get(ep, timeout=1.5)
+                    health_ok = r.status_code == 200
+                    if health_ok:
+                        body = r.json()
+                        if isinstance(body, dict):
+                            data = body.get("data")
+                            if isinstance(data, dict) and data.get("version"):
+                                version = str(data["version"]).strip()
+                            elif body.get("version"):
+                                version = str(body["version"]).strip()
+                except Exception:
+                    health_ok = False
         if not version:
             work_dir = (svc.get("work_dir") or "").strip()
             if work_dir:
@@ -543,7 +548,9 @@ class ServiceSupervisor:
     def _build_service_snapshot(self, svc: Dict[str, Any], now: Optional[float] = None) -> Tuple[Dict[str, Any], bool]:
         ts = now if now is not None else time.time()
         proc_obj = self._find_matching_process(svc)
-        health, svc_version = self._probe_health_and_version(svc)
+        # Skip blocking localhost HTTP probe when no process is running/listening on dedicated local_port
+        skip_http = (proc_obj is None) and bool(svc.get("local_port"))
+        health, svc_version = self._probe_health_and_version(svc, skip_http=skip_http)
         is_running = (proc_obj is not None) or (health is True)
 
         pid = proc_obj.pid if proc_obj else (svc.get("pid") if is_running else None)
